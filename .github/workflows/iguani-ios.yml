@@ -6,7 +6,12 @@ name: iGuani iOS
 # SideStore signs the app on the phone with the user's own Apple ID.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label (macos-26 arm64 often has no free capacity)
+        required: false
+        default: macos-26-intel
   push:
     branches: [iguani]
     paths-ignore:
@@ -24,12 +29,12 @@ concurrency:
 jobs:
   build:
     name: Build unsigned iGuani IPA
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 150
     env:
       GH_TOKEN: ${{ github.token }}
       IOS_CONFIGURATION: Release
-      # Hosted macOS runners have ~7 GB RAM; keep the JVMs well inside it.
+      # Hosted macOS runners have 7-14 GB RAM; keep the JVMs inside it.
       GRADLE_OPTS: -Dfile.encoding=UTF-8
       KOTLIN_DAEMON_JVMARGS: -Xmx1536M
       NUVIO_GRADLE_JVMARGS: -Xmx4608M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=768M
