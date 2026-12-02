@@ -35,12 +35,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       IOS_CONFIGURATION: Release
       # macos-26-intel has 14 GB RAM. The Kotlin/Native release link runs inside the
-      # Gradle daemon and ran out of heap at 4.6 GB, so give that one JVM most of the
+      # Gradle daemon and ran out of heap at 4.6 GB and 10 GB (upstream uses 12 GB), so give that one JVM most of the
       # RAM and compile Kotlin in-process (no second Kotlin daemon JVM).
       GRADLE_OPTS: -Dfile.encoding=UTF-8
       KOTLIN_DAEMON_JVMARGS: -Xmx1024M
-      NUVIO_GRADLE_JVMARGS: -Xmx10240M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024M -XX:+UseParallelGC
-      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx10240M
+      NUVIO_GRADLE_JVMARGS: -Xmx12288M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024M -XX:+UseParallelGC
+      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx12288M
 
     steps:
       - name: Check out source
@@ -123,7 +123,14 @@ jobs:
           ) &
           monitor_pid=$!
           trap 'kill "${monitor_pid}" 2>/dev/null || true' EXIT
-          ./scripts/build-ios-ipa.sh
+          if ! ./scripts/build-ios-ipa.sh; then
+            # The optimised (release) Kotlin/Native link needs ~12 GB of heap. If the
+            # runner cannot give it that, link the Kotlin framework in debug mode instead
+            # (bigger, a bit slower, same features); the Xcode app is still Release.
+            echo "::warning::Release Kotlin framework link failed; retrying with KOTLIN_FRAMEWORK_BUILD_TYPE=debug"
+            ./gradlew --stop || true
+            KOTLIN_FRAMEWORK_BUILD_TYPE=debug ./scripts/build-ios-ipa.sh
+          fi
 
       - name: Publish release asset iguani.ipa
         id: release
