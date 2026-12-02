@@ -1,0 +1,88 @@
+name: iGuani Android
+
+# Builds the iGuani phone APK (com.iguani.mobile, installs beside stock Nuvio) and
+# publishes it as a GitHub release (tag android-<run number>):
+# https://github.com/Overtaked00/iguani-mobile/releases/latest/download/iguani-mobile.apk
+# Signed with the iGuani key from repo secrets so updates install over each other.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [iguani]
+    paths-ignore:
+      - store.json
+      - "**.md"
+      - iosApp/**
+      - .github/workflows/iguani-ios.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iguani-android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build iGuani APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Runtime settings and signing key (from repo secrets, never committed)
+        env:
+          SUPABASE_URL: ${{ secrets.IGUANI_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.IGUANI_SUPABASE_ANON_KEY }}
+          TMDB_API_KEY: ${{ secrets.IGUANI_TMDB_API_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.IGUANI_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.IGUANI_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          keystore="${RUNNER_TEMP}/iguani-mobile.p12"
+          printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${keystore}"
+          {
+            [ -n "${SUPABASE_URL}" ] && echo "NUVIO_SUPABASE_URL=${SUPABASE_URL}"
+            [ -n "${SUPABASE_URL}" ] && echo "NUVIO_SUPABASE_FALLBACK_URL=${SUPABASE_URL}"
+            [ -n "${SUPABASE_ANON_KEY}" ] && echo "NUVIO_SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+            [ -n "${TMDB_API_KEY}" ] && echo "TMDB_API_KEY=${TMDB_API_KEY}"
+            echo "NUVIO_RELEASE_STORE_FILE=${keystore}"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=${KEYSTORE_PASSWORD}"
+            echo "NUVIO_RELEASE_KEY_ALIAS=iguani"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=${KEYSTORE_PASSWORD}"
+          } > local.properties
+
+      - name: Version for this build
+        id: version
+        run: |
+          base="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*([^[:space:]#]+).*$/\1/p' iosApp/Configuration/Version.xcconfig | head -n 1)"
+          version="${base}-ig${GITHUB_RUN_NUMBER}"
+          sed -i -E "s/^([[:space:]]*CURRENT_PROJECT_VERSION[[:space:]]*=).*/\1$((1000 + GITHUB_RUN_NUMBER))/" iosApp/Configuration/Version.xcconfig
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build full release APKs
+        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.app.versionName="${{ steps.version.outputs.version }}" --stacktrace
+
+      - name: Publish release
+        run: |
+          ls -la androidApp/build/outputs/apk/full/release/
+          dir=androidApp/build/outputs/apk/full/release
+          cp "$(ls ${dir}/*arm64-v8a*.apk | head -n 1)" iguani-mobile.apk
+          cp "$(ls ${dir}/*armeabi-v7a*.apk | head -n 1)" iguani-mobile-armv7.apk
+          gh release create "android-${GITHUB_RUN_NUMBER}" iguani-mobile.apk iguani-mobile-armv7.apk \
+            --target "${GITHUB_SHA}" \
+            --title "iGuani Android ${{ steps.version.outputs.version }}" \
+            --notes "iGuani phone build from ${GITHUB_SHA::7}. Most phones: iguani-mobile.apk (arm64). Older 32-bit phones: iguani-mobile-armv7.apk." \
+            --latest

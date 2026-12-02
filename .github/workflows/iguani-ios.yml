@@ -1,0 +1,165 @@
+name: iGuani iOS
+
+# Builds an UNSIGNED iGuani .ipa, publishes it as the release asset iguani.ipa
+# (tag ios-<run number>) and adds it to store.json, the SideStore/AltStore source:
+# https://raw.githubusercontent.com/Overtaked00/iguani-mobile/iguani/store.json
+# SideStore signs the app on the phone with the user's own Apple ID.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [iguani]
+    paths-ignore:
+      - store.json
+      - "**.md"
+      - .github/workflows/iguani-android.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iguani-ios
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build unsigned iGuani IPA
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IOS_CONFIGURATION: Release
+      # Hosted macOS runners have ~7 GB RAM; keep the JVMs well inside it.
+      GRADLE_OPTS: -Dfile.encoding=UTF-8
+      KOTLIN_DAEMON_JVMARGS: -Xmx1536M
+      NUVIO_GRADLE_JVMARGS: -Xmx4608M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=768M
+      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx4608M
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Cache Kotlin Native
+        uses: actions/cache@v5
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Select newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          xcode="$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -n 1)"
+          echo "DEVELOPER_DIR=${xcode}/Contents/Developer" >> "${GITHUB_ENV}"
+          DEVELOPER_DIR="${xcode}/Contents/Developer" xcodebuild -version
+          DEVELOPER_DIR="${xcode}/Contents/Developer" xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Gradle memory limits for this runner
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=${NUVIO_GRADLE_JVMARGS}"
+            echo "kotlin.daemon.jvmargs=${KOTLIN_DAEMON_JVMARGS}"
+            echo "kotlin.native.jvmArgs=${NUVIO_KOTLIN_NATIVE_JVMARGS}"
+            echo "org.gradle.workers.max=3"
+          } >> ~/.gradle/gradle.properties
+          sysctl -n hw.memsize hw.ncpu
+
+      - name: Runtime settings (from repo secrets, never committed)
+        env:
+          SUPABASE_URL: ${{ secrets.IGUANI_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.IGUANI_SUPABASE_ANON_KEY }}
+          TMDB_API_KEY: ${{ secrets.IGUANI_TMDB_API_KEY }}
+        run: |
+          {
+            [ -n "${SUPABASE_URL}" ] && echo "NUVIO_SUPABASE_URL=${SUPABASE_URL}"
+            [ -n "${SUPABASE_URL}" ] && echo "NUVIO_SUPABASE_FALLBACK_URL=${SUPABASE_URL}"
+            [ -n "${SUPABASE_ANON_KEY}" ] && echo "NUVIO_SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+            [ -n "${TMDB_API_KEY}" ] && echo "TMDB_API_KEY=${TMDB_API_KEY}"
+            true
+          } > local.properties
+
+      - name: Version for this build
+        id: version
+        run: |
+          base="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*([^[:space:]#]+).*$/\1/p' iosApp/Configuration/Version.xcconfig | head -n 1)"
+          version="${base}-ig${GITHUB_RUN_NUMBER}"
+          build=$((1000 + GITHUB_RUN_NUMBER))
+          sed -i '' -E "s/^([[:space:]]*MARKETING_VERSION[[:space:]]*=).*/\1${version}/" iosApp/Configuration/Version.xcconfig
+          sed -i '' -E "s/^([[:space:]]*CURRENT_PROJECT_VERSION[[:space:]]*=).*/\1${build}/" iosApp/Configuration/Version.xcconfig
+          cat iosApp/Configuration/Version.xcconfig
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Prepare iOS dependencies
+        run: ./scripts/prepare-ios-dependencies.sh
+
+      - name: Build unsigned IPA
+        run: |
+          (
+            while sleep 120; do
+              echo "::group::Build resources $(date -u '+%H:%M:%S')"
+              vm_stat | head -n 6
+              ps -Ao pid,etime,%cpu,rss,command -r | head -n 6 || true
+              echo "::endgroup::"
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "${monitor_pid}" 2>/dev/null || true' EXIT
+          ./scripts/build-ios-ipa.sh
+
+      - name: Publish release asset iguani.ipa
+        id: release
+        run: |
+          ipa="$(find build/ios-ipa -maxdepth 1 -type f -name '*.ipa' -print -quit)"
+          [ -n "${ipa}" ] || { echo "No IPA was produced." >&2; exit 1; }
+          cp "${ipa}" iguani.ipa
+          tag="ios-${GITHUB_RUN_NUMBER}"
+          gh release create "${tag}" iguani.ipa \
+            --target "${GITHUB_SHA}" \
+            --title "iGuani iOS ${{ steps.version.outputs.version }}" \
+            --notes "Unsigned iGuani iPhone build from ${GITHUB_SHA::7}. Install with SideStore: add the source https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/iguani/store.json" \
+            --latest=false
+          url="$(gh release view "${tag}" --json assets -q '.assets[] | select(.name=="iguani.ipa") | .url')"
+          echo "url=${url}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "## iGuani IPA"
+            echo "- Version: ${{ steps.version.outputs.version }}"
+            echo "- Size: $(du -h iguani.ipa | cut -f1)"
+            echo "- SHA-256: $(shasum -a 256 iguani.ipa | awk '{print $1}')"
+            echo "- Download: ${url}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Update store.json (SideStore source)
+        env:
+          DOWNLOAD_URL: ${{ steps.release.outputs.url }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf '%s\n' "iGuani build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})." > "${RUNNER_TEMP}/notes.md"
+          for attempt in 1 2 3; do
+            git fetch origin iguani
+            git checkout -B store-update origin/iguani
+            python3 scripts/update-store-source.py \
+              --source store.json \
+              --ipa iguani.ipa \
+              --release-notes "${RUNNER_TEMP}/notes.md" \
+              --release-version "${VERSION}" \
+              --release-date "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
+              --download-url "${DOWNLOAD_URL}"
+            git add store.json
+            git commit -m "chore(store): iGuani ${VERSION}"
+            if git push origin HEAD:iguani; then exit 0; fi
+            git reset -q --hard origin/iguani
+          done
+          exit 1
