@@ -15,7 +15,7 @@ on:
       native_release_args:
         description: Extra Kotlin/Native flags for the release framework
         required: false
-        default: -Xdisable-phases=DevirtualizationAnalysis
+        default: -Xdisable-phases=DevirtualizationAnalysis,RemoveRedundantCallsToStaticInitializersPhase
       native_heap:
         description: Heap of the separate Kotlin/Native compiler JVM
         required: false
@@ -45,8 +45,9 @@ jobs:
       # Optimised (Release) app + release Kotlin framework. The release link used to die with
       # "OutOfMemoryError: Java heap space" in the whole-program DevirtualizationAnalysis pass, inside the Gradle
       # daemon (Kotlin/Native runs in-process by default, so kotlin.native.jvmArgs was ignored). Now Kotlin/Native
-      # runs in its own JVM (kotlin.native.disableCompilerDaemon) and that one pass is skipped; LLVM optimisation,
-      # DCE and escape analysis still run.
+      # runs in its own JVM (kotlin.native.disableCompilerDaemon) and that pass is skipped, together with
+      # RemoveRedundantCallsToStaticInitializers (without devirtualisation results it unfolds every virtual call to
+      # all inheritors and ran out of a 9 GB heap). LLVM optimisation, DCE and escape analysis still run.
       IOS_CONFIGURATION: Release
       # The runner's newest Xcode is 26.6; upstream code uses a few iOS 27 SDK APIs (foldable hinge, vertical bar),
       # which are compiled out with this flag (they only matter on iOS 27.1 devices).
@@ -55,7 +56,7 @@ jobs:
       KOTLIN_DAEMON_JVMARGS: -Xmx2048M
       NUVIO_GRADLE_JVMARGS: -Xmx3072M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024M -XX:+UseParallelGC
       NUVIO_KOTLIN_NATIVE_JVMARGS: ${{ inputs.native_heap || '-Xmx9g' }} -XX:+UseParallelGC
-      NATIVE_RELEASE_ARGS: ${{ inputs.native_release_args || '-Xdisable-phases=DevirtualizationAnalysis' }}
+      NATIVE_RELEASE_ARGS: ${{ inputs.native_release_args || '-Xdisable-phases=DevirtualizationAnalysis,RemoveRedundantCallsToStaticInitializersPhase' }}
 
     steps:
       - name: Check out source
