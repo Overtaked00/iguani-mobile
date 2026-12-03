@@ -207,6 +207,7 @@ object FolderDetailRepository {
                                 withType = { name, type ->
                                     runBlocking { getString(Res.string.home_catalog_default_title, name, type) }
                                 },
+                                folderTitle = folder.title,
                             ),
                             typeLabel = typeLabel,
                             source = source,
@@ -521,7 +522,14 @@ internal fun folderCatalogTabLabel(
     genre: String?,
     showCatalogType: Boolean,
     withType: (name: String, type: String) -> String,
+    folderTitle: String? = null,
 ): String {
-    val name = if (genre != null) "$catalogName · $genre" else catalogName
-    return if (showCatalogType && typeLabel.isNotBlank()) withType(name, typeLabel) else name
+    // On a service page (folder "Crunchyroll") a catalog filtered to that service by genre
+    // ("Continue Watching · Crunchyroll") repeats what the page header already says.
+    val genreRepeatsFolder = genre != null && folderTitle != null &&
+        genre.trim().equals(folderTitle.trim(), ignoreCase = true)
+    val name = if (genre != null && !genreRepeatsFolder) "$catalogName · $genre" else catalogName
+    // Continue Watching mixes movies and series, so a type suffix ("- Series") is misleading.
+    val isContinueWatching = catalogName.trim().startsWith("Continue Watching", ignoreCase = true)
+    return if (showCatalogType && typeLabel.isNotBlank() && !isContinueWatching) withType(name, typeLabel) else name
 }

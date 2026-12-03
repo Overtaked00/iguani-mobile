@@ -23,4 +23,20 @@ class FolderCatalogTabLabelTest {
     fun `blank type adds nothing`() {
         assertEquals("Popular", folderCatalogTabLabel("Popular", "", null, showCatalogType = true, withType))
     }
+
+    @Test
+    fun `service page drops a genre that repeats the folder and the type on continue watching`() {
+        assertEquals(
+            "Continue Watching",
+            folderCatalogTabLabel("Continue Watching", "Series", "Crunchyroll", showCatalogType = true, withType, folderTitle = "Crunchyroll"),
+        )
+        assertEquals(
+            "Popular - Series",
+            folderCatalogTabLabel("Popular", "Series", "crunchyroll ", showCatalogType = true, withType, folderTitle = "Crunchyroll"),
+        )
+        assertEquals(
+            "Popular · Drama - Series",
+            folderCatalogTabLabel("Popular", "Series", "Drama", showCatalogType = true, withType, folderTitle = "Crunchyroll"),
+        )
+    }
 }
