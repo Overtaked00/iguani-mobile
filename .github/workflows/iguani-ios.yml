@@ -30,17 +30,19 @@ jobs:
   build:
     name: Build unsigned iGuani IPA
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 150
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
       IOS_CONFIGURATION: Release
-      # macos-26-intel has 14 GB RAM. The Kotlin/Native release link runs inside the
-      # Gradle daemon and ran out of heap at 4.6 GB and 10 GB (upstream uses 12 GB), so give that one JVM most of the
-      # RAM and compile Kotlin in-process (no second Kotlin daemon JVM).
+      # macos-26-intel has 14 GB RAM. A 12 GB heap left the machine swapping: run #4 sat 2 h 20 min in
+      # compileKotlinIosArm64 with ~60 MB free and timed out. The optimised (release) Kotlin framework link
+      # does not fit in this RAM at all, so the Kotlin framework is linked in debug mode from the start
+      # (bigger, starts a bit slower, same features; the Xcode app is still Release) with upstream-sized heaps.
+      KOTLIN_FRAMEWORK_BUILD_TYPE: debug
       GRADLE_OPTS: -Dfile.encoding=UTF-8
-      KOTLIN_DAEMON_JVMARGS: -Xmx1024M
-      NUVIO_GRADLE_JVMARGS: -Xmx12288M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024M -XX:+UseParallelGC
-      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx12288M
+      KOTLIN_DAEMON_JVMARGS: -Xmx2048M
+      NUVIO_GRADLE_JVMARGS: -Xmx6144M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024M -XX:+UseParallelGC
+      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx6144M
 
     steps:
       - name: Check out source
