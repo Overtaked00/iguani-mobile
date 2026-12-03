@@ -1,6 +1,14 @@
 package com.nuvio.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.unit.Dp
+import com.nuvio.app.core.ui.NuvioNavigationRail
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +32,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
+import com.nuvio.app.core.ui.MediumWidthBreakpoint
 import com.nuvio.app.core.ui.LocalNuvioNavBarScrollState
 import com.nuvio.app.core.ui.NuvioNavBarScrollState
 import com.nuvio.app.core.ui.NuvioClassicNavigationBar
@@ -67,13 +76,28 @@ internal fun MainTabsDestination(
     PlatformBackHandler(enabled = rootRouteActive, onBack = onBack)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isTabletLayout = useTabletFloatingTabBar || maxWidth >= 768.dp
+        // iPad: the tablet top tab bar only in regular-width windows. A Slide Over or
+        // narrow Split View / Stage Manager window (< 600dp) gets the phone layout with
+        // the bottom bar, like UIKit's compact size class. Phones are unaffected
+        // (useTabletFloatingTabBar is only true on iPad).
+        val isTabletLayout = if (useTabletFloatingTabBar) {
+            maxWidth >= MediumWidthBreakpoint
+        } else {
+            maxWidth >= 768.dp
+        }
         val tabActions = remember(actions, isTabletLayout) { actions(isTabletLayout) }
-        val useNativeBottomTabs = if (useNativeNavigation) {
+        // iGuani: short + wide window (phone landscape) -> leading navigation rail instead
+        // of a bottom bar that would cover the middle of a ~390pt-tall screen. iOS hides
+        // its native SwiftUI tab bar for the same case (verticalSizeClass == .compact in
+        // ContentView.swift), so the rail is drawn here even when the native bar is on.
+        val useNavigationRail = isCompactHeightLandscape(maxWidth, maxHeight)
+        val nativeBottomTabsAvailable = if (useNativeNavigation) {
             useNativeTabBar
         } else {
             liquidGlassNativeTabBarSupported && liquidGlassNativeTabBarEnabled && initialHomeReady
         }
+        val useNativeBottomTabs = nativeBottomTabsAvailable && !useNavigationRail
+        val showTabletTopBar = isTabletLayout && !useNavigationRail
         val tabsRouteActive = rootRouteActive
         val navBarScrollState = rememberNuvioNavBarScrollState()
         val navBarHazeState = rememberHazeState()
@@ -122,7 +146,7 @@ internal fun MainTabsDestination(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
-                if (!isTabletLayout && !useNativeBottomTabs && navBarStyleSetting == NavBarStyle.CLASSIC) {
+                if (!showTabletTopBar && !useNavigationRail && !useNativeBottomTabs && navBarStyleSetting == NavBarStyle.CLASSIC) {
                     NuvioClassicNavigationBar {
                         NavItem(
                             selected = selectedTab == AppScreenTab.Home,
@@ -157,55 +181,81 @@ internal fun MainTabsDestination(
                 }
             },
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                CompositionLocalProvider(
-                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
-                    LocalNuvioNavBarScrollState provides navBarScrollState,
-                ) {
-                    AppTabHost(
-                        selectedTab = selectedTab,
-                        requests = requests,
-                        state = state,
-                        actions = tabActions,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(if (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC) Modifier.hazeSource(state = navBarHazeState) else Modifier)
-                            .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
-                            .padding(innerPadding),
-                    )
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (useNavigationRail) {
+                    NuvioNavigationRail(items = floatingNavigationItems)
                 }
-
-                if (isTabletLayout && !useNativeBottomTabs) {
-                    val tabletNavBarScrollState = remember { NuvioNavBarScrollState().apply { collapse() } }
-                    FloatingNavigationBar(
-                        modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 416.dp),
-                        scrollState = tabletNavBarScrollState,
-                        hazeState = navBarHazeState,
-                        contentPadding = PaddingValues(
-                            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp,
-                            bottom = 8.dp,
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        // The rail already covers the leading notch inset.
+                        .then(
+                            if (useNavigationRail) {
+                                Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                            } else {
+                                Modifier
+                            },
                         ),
-                        compactSize = true,
-                        items = floatingNavigationItems,
-                        glowEnabled = navBarGlowEnabled,
-                    )
-                }
-
-                if (!isTabletLayout && !useNativeBottomTabs && navBarStyleSetting != NavBarStyle.CLASSIC) {
-                    when (navBarStyleSetting) {
-                        NavBarStyle.EXPANDED -> navBarScrollState.expand()
-                        NavBarStyle.COMPACT -> navBarScrollState.collapse()
-                        else -> {}
+                ) {
+                    CompositionLocalProvider(
+                        LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (!showTabletTopBar && !useNavigationRail && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
+                        LocalNuvioNavBarScrollState provides navBarScrollState,
+                    ) {
+                        AppTabHost(
+                            selectedTab = selectedTab,
+                            requests = requests,
+                            state = state,
+                            actions = tabActions,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (showTabletTopBar || navBarStyleSetting != NavBarStyle.CLASSIC) Modifier.hazeSource(state = navBarHazeState) else Modifier)
+                                .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
+                                .padding(innerPadding),
+                        )
                     }
-                    FloatingNavigationBar(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        scrollState = navBarScrollState,
-                        hazeState = navBarHazeState,
-                        items = floatingNavigationItems,
-                        glowEnabled = navBarGlowEnabled,
-                    )
+
+                    if (showTabletTopBar && !useNativeBottomTabs) {
+                        val tabletNavBarScrollState = remember { NuvioNavBarScrollState().apply { collapse() } }
+                        FloatingNavigationBar(
+                            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 416.dp),
+                            scrollState = tabletNavBarScrollState,
+                            hazeState = navBarHazeState,
+                            contentPadding = PaddingValues(
+                                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp,
+                                bottom = 8.dp,
+                            ),
+                            compactSize = true,
+                            items = floatingNavigationItems,
+                            glowEnabled = navBarGlowEnabled,
+                        )
+                    }
+
+                    if (!showTabletTopBar && !useNavigationRail && !useNativeBottomTabs && navBarStyleSetting != NavBarStyle.CLASSIC) {
+                        when (navBarStyleSetting) {
+                            NavBarStyle.EXPANDED -> navBarScrollState.expand()
+                            NavBarStyle.COMPACT -> navBarScrollState.collapse()
+                            else -> {}
+                        }
+                        FloatingNavigationBar(
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            scrollState = navBarScrollState,
+                            hazeState = navBarHazeState,
+                            items = floatingNavigationItems,
+                            glowEnabled = navBarGlowEnabled,
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+/**
+ * Phone in landscape: the window is wider than tall and too short for a bottom bar.
+ * 480dp matches Material's compact-height class; every iPhone in landscape is below it
+ * (UIKit reports verticalSizeClass == .compact there) and no iPad window reaches it
+ * in normal use.
+ */
+internal fun isCompactHeightLandscape(width: Dp, height: Dp): Boolean =
+    height < 480.dp && width > height

@@ -899,6 +899,10 @@ struct TabContentView: View {
     let usesTabletFloatingTabBar: Bool
     @ObservedObject var coordinator: TabNavigationCoordinator
     @ObservedObject var appCoordinator: AppNavigationCoordinator
+    // iGuani: in iPhone landscape (compact height) Compose draws a leading navigation
+    // rail instead (MainTabsDestination.isCompactHeightLandscape), so the bottom native
+    // tab bar is hidden there rather than covering the middle of the rows.
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         NavigationStack(
@@ -938,7 +942,8 @@ struct TabContentView: View {
         // stack. Applying it here keeps the authentication/profile gate truly
         // full-screen on iOS 26, where a modifier on TabView itself is ignored.
         .toolbar(
-            usesNativeTabBar && appCoordinator.isMainContentVisible && coordinator.path.isEmpty
+            usesNativeTabBar && verticalSizeClass != .compact &&
+                appCoordinator.isMainContentVisible && coordinator.path.isEmpty
                 ? Visibility.visible
                 : Visibility.hidden,
             for: .tabBar
