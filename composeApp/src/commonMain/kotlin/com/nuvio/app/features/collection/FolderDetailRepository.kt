@@ -35,6 +35,7 @@ import nuvio.composeapp.generated.resources.collections_folder_trakt_series_list
 import nuvio.composeapp.generated.resources.collections_tab_all
 import nuvio.composeapp.generated.resources.home_catalog_default_title
 import org.jetbrains.compose.resources.getString
+import kotlin.time.Clock
 
 data class FolderTab(
     val label: String,
@@ -103,6 +104,54 @@ object FolderDetailRepository {
     private var activeFolderId: String? = null
     private var activeShowCatalogType: Boolean? = null
 
+    /**
+     * Loaded service pages kept for a while after leaving them, so going back into Netflix from
+     * Home shows its rows at once instead of refetching every catalog. Touched only from the
+     * main thread (initialize/clear are called from composition effects / navigation).
+     */
+    private data class CachedFolderState(
+        val collectionId: String,
+        val folderId: String,
+        val showCatalogType: Boolean,
+        val state: FolderDetailUiState,
+        val savedAtMs: Long,
+    )
+    private val recentFolders = ArrayDeque<CachedFolderState>()
+
+    private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
+
+    private fun rememberCurrentFolder() {
+        val collectionId = activeCollectionId ?: return
+        val folderId = activeFolderId ?: return
+        val showCatalogType = activeShowCatalogType ?: return
+        val state = _uiState.value
+        val folder = state.folder ?: return
+        // Only fully settled pages: a page still loading would be restored without its jobs.
+        if (folder.id != folderId || state.tabs.isEmpty()) return
+        if (state.tabs.any { it.isLoading || it.isLoadingMore }) return
+        if (state.tabs.none { it.items.isNotEmpty() }) return
+        recentFolders.removeAll { it.collectionId == collectionId && it.folderId == folderId }
+        recentFolders.addLast(
+            CachedFolderState(collectionId, folderId, showCatalogType, state, nowMs()),
+        )
+        while (recentFolders.size > RecentFolderLimit) recentFolders.removeFirst()
+    }
+
+    private fun takeRecentFolder(
+        collectionId: String,
+        folderId: String,
+        showCatalogType: Boolean,
+        folder: CollectionFolder,
+    ): FolderDetailUiState? {
+        val cached = recentFolders.firstOrNull { it.collectionId == collectionId && it.folderId == folderId }
+            ?: return null
+        recentFolders.remove(cached)
+        val fresh = nowMs() - cached.savedAtMs in 0..RecentFolderTtlMs
+        // The folder itself may have been edited (sources, cover, title) since: then reload.
+        if (!fresh || cached.showCatalogType != showCatalogType || cached.state.folder != folder) return null
+        return cached.state.copy(selectedTabIndex = 0)
+    }
+
     fun initialize(collectionId: String, folderId: String) {
         val current = _uiState.value
         val showCatalogType = HomeCatalogSettingsRepository.snapshot().showCatalogType
@@ -130,6 +179,11 @@ object FolderDetailRepository {
         val folder = collection.folders.find { it.id == folderId }
         if (folder == null) {
             _uiState.value = FolderDetailUiState(isLoading = false)
+            return
+        }
+
+        takeRecentFolder(collectionId, folderId, showCatalogType, folder)?.let { cached ->
+            _uiState.value = cached
             return
         }
 
@@ -265,6 +319,7 @@ object FolderDetailRepository {
     }
 
     fun clear() {
+        rememberCurrentFolder()
         loadJobs.values.forEach { it.cancel() }
         loadJobs.clear()
         activeCollectionId = null
@@ -403,8 +458,14 @@ object FolderDetailRepository {
     }
 
     private fun rebuildAllTab() {
-        val current = _uiState.value
-        if (!current.showAllTab) return
+        // Atomic: source tabs finish on Dispatchers.Default in parallel; a plain read-modify-write
+        // here could overwrite another tab's just-finished update and leave it "loading" forever.
+        _uiState.update { current -> current.withRebuiltAllTab() }
+    }
+
+    private fun FolderDetailUiState.withRebuiltAllTab(): FolderDetailUiState {
+        val current = this
+        if (!current.showAllTab) return current
         val sourceTabs = current.tabs.filter { !it.isAllTab }
 
         // Round-robin merge
@@ -438,7 +499,7 @@ object FolderDetailRepository {
                 error = errorMessage.takeIf { merged.isEmpty() },
             )
         }
-        _uiState.value = current.copy(tabs = updatedTabs)
+        return current.copy(tabs = updatedTabs)
     }
 
     fun getCatalogSectionsForRows(): List<HomeCatalogSection> {
@@ -482,6 +543,9 @@ object FolderDetailRepository {
 }
 
 private fun Boolean?.orFalse(): Boolean = this == true
+
+private const val RecentFolderLimit = 6
+private const val RecentFolderTtlMs = 10L * 60L * 1000L
 
 private fun CatalogPage.withUnreleasedFilter(): CatalogPage {
     if (!HomeCatalogSettingsRepository.snapshot().hideUnreleasedContent) return this

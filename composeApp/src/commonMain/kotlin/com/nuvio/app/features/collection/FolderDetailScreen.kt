@@ -43,12 +43,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.NuvioPosterCard
 import com.nuvio.app.core.ui.NuvioPosterShape
@@ -118,12 +121,10 @@ fun FolderDetailScreen(
         }
     }
 
-    val heroHeight = with(density) { heroHeightPx.toDp() }
-    val heroCollapseFraction = if (coverImageUrl == null || maxHeroHeightPx == 0f) {
-        1f
-    } else {
-        1f - (heroHeightPx / maxHeroHeightPx)
-    }
+    // The hero height changes on every scroll frame. Only read it inside the small header
+    // composable and the cover's layout pass, so the tabs / rows / grid below don't recompose
+    // 120 times a second while the cover collapses.
+    val currentHeroHeightPx = remember(coverImageUrl, maxHeroHeightPx) { { heroHeightPx } }
     val contentModifier = if (coverImageUrl != null) {
         Modifier.nestedScroll(heroScrollConnection)
     } else {
@@ -135,20 +136,22 @@ fun FolderDetailScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        if (coverImageUrl != null && heroHeight > 0.dp) {
+        if (coverImageUrl != null) {
             FolderCoverImage(
                 imageUrl = coverImageUrl,
                 title = folder.title,
-                modifier = Modifier.height(heroHeight),
+                visibleHeightPx = currentHeroHeightPx,
+                fullHeightPx = maxHeroHeightPx,
             )
         }
 
         if (!useNativeNavigation) {
-            NuvioScreenHeader(
+            FolderHeader(
                 title = folder?.title ?: uiState.collectionTitle,
-                modifier = Modifier.padding(horizontal = 16.dp),
-                includeStatusBarPadding = coverImageUrl == null,
-                topPadding = if (coverImageUrl != null) statusBarTop * heroCollapseFraction else null,
+                hasCover = coverImageUrl != null,
+                statusBarTop = statusBarTop,
+                heroHeightPx = currentHeroHeightPx,
+                maxHeroHeightPx = maxHeroHeightPx,
                 onBack = onBack,
             )
         }
@@ -194,17 +197,55 @@ fun FolderDetailScreen(
 }
 
 @Composable
+private fun FolderHeader(
+    title: String,
+    hasCover: Boolean,
+    statusBarTop: Dp,
+    heroHeightPx: () -> Float,
+    maxHeroHeightPx: Float,
+    onBack: () -> Unit,
+) {
+    val collapseFraction = if (!hasCover || maxHeroHeightPx == 0f) {
+        1f
+    } else {
+        1f - (heroHeightPx() / maxHeroHeightPx)
+    }
+    NuvioScreenHeader(
+        title = title,
+        modifier = Modifier.padding(horizontal = 16.dp),
+        includeStatusBarPadding = !hasCover,
+        topPadding = if (hasCover) statusBarTop * collapseFraction else null,
+        onBack = onBack,
+    )
+}
+
+/**
+ * The cover is measured once at its full height and only its visible slot shrinks (in the layout
+ * phase), so collapsing it never recomposes the image or re-crops it every frame.
+ */
+@Composable
 private fun FolderCoverImage(
     imageUrl: String,
     title: String,
-    modifier: Modifier = Modifier,
+    visibleHeightPx: () -> Float,
+    fullHeightPx: Float,
 ) {
     AsyncImage(
         model = imageUrl,
         contentDescription = title,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .height(FolderCoverHeight),
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val full = fullHeightPx.roundToInt()
+                val visible = visibleHeightPx().roundToInt().coerceIn(0, full)
+                val placeable = measurable.measure(
+                    constraints.copy(minHeight = full, maxHeight = full),
+                )
+                layout(placeable.width, visible) {
+                    placeable.place(0, visible - full)
+                }
+            },
         contentScale = ContentScale.Crop,
     )
 }
@@ -328,7 +369,7 @@ private fun RowsContent(
     onCatalogClick: (HomeCatalogSection) -> Unit,
     onPosterClick: (MetaPreview) -> Unit,
 ) {
-    val sections = FolderDetailRepository.getCatalogSectionsForRows()
+    val sections = remember(uiState) { FolderDetailRepository.getCatalogSectionsForRows() }
 
     if (uiState.isLoading && sections.isEmpty()) {
         LoadingIndicator()
