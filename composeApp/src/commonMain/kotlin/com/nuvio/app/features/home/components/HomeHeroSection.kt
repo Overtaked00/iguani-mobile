@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
@@ -50,6 +49,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,7 +68,6 @@ import com.nuvio.app.core.ui.heroStretchZoom
 import com.nuvio.app.core.ui.centeredVerticalBarPadding
 import com.nuvio.app.core.ui.withVerticalBar
 import com.nuvio.app.features.home.MetaPreview
-import com.nuvio.app.features.home.stableKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -175,31 +175,13 @@ fun HomeHeroSection(
                 }
             }
         }
-        val currentPage = pagerState.currentPage
-        val visiblePages = listOf(
-            currentPage,
-            (currentPage - 1).coerceAtLeast(0),
-            (currentPage + 1).coerceAtMost(pagerState.pageCount - 1),
-        ).distinct()
-            .mapNotNull { index ->
-                val pageOffset = heroPageOffset(pagerState, index)
-                val visibility = (1f - abs(pageOffset)).coerceIn(0f, 1f)
-                if (visibility <= 0f) {
-                    null
-                } else {
-                    HeroPageLayer(
-                        itemIndex = index % items.size,
-                        visibility = visibility,
-                        offset = pageOffset,
-                    )
-                }
-            }
-            .sortedBy(HeroPageLayer::visibility)
-        val currentItem = visiblePages
-            .lastOrNull()
-            ?.itemIndex
-            ?.let(items::get)
-            ?: items[currentPage % items.size]
+        // Which pages are on screen changes only when a swipe starts/ends; how far each one is
+        // faded / shifted changes every frame. Keep the per-frame part in graphicsLayer / layout
+        // lambdas so a page change animates without recomposing the hero 120 times a second.
+        val visiblePages by remember(pagerState) {
+            derivedStateOf { heroVisiblePages(pagerState) }
+        }
+        val currentItem = items[pagerState.currentPage % items.size]
 
         Box(
             modifier = Modifier
@@ -225,20 +207,22 @@ fun HomeHeroSection(
                         .height(layout.heroHeight)
                         .heroStretchZoom(stretchPx),
                 ) {
-                    visiblePages.forEach { layer ->
-                        key(layer.itemIndex) {
-                            val layerImageUrl = items[layer.itemIndex].banner ?: items[layer.itemIndex].poster
+                    visiblePages.forEach { page ->
+                        key(page) {
+                            val layerItem = items[page % items.size]
+                            val layerImageUrl = layerItem.banner ?: layerItem.poster
                             val backdropFocus = rememberBackdropFocusState(layerImageUrl)
                             AsyncImage(
                                 model = layerImageUrl,
-                                contentDescription = items[layer.itemIndex].name,
+                                contentDescription = layerItem.name,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
                                         val offset = scrollOffsetPx
                                         val scrollScale = heroBackgroundScrollScale(offset)
-                                        alpha = layer.visibility * backdropFocus.revealAlpha
-                                        translationX = -layer.offset * heroWidthPx * HERO_BACKGROUND_PARALLAX
+                                        val pageOffset = heroPageOffset(pagerState, page)
+                                        alpha = heroPageVisibility(pageOffset) * backdropFocus.revealAlpha
+                                        translationX = -pageOffset * heroWidthPx * HERO_BACKGROUND_PARALLAX
                                         translationY = heroBackgroundScrollTranslationY(offset)
                                         scaleX = HERO_BACKGROUND_SCALE * scrollScale
                                         scaleY = HERO_BACKGROUND_SCALE * scrollScale
@@ -304,13 +288,14 @@ fun HomeHeroSection(
                             .widthIn(max = layout.contentMaxWidth),
                         contentAlignment = Alignment.BottomStart,
                     ) {
-                        visiblePages.forEach { layer ->
-                            val item = items[layer.itemIndex]
-                            key(item.stableKey()) {
+                        visiblePages.forEach { page ->
+                            val item = items[page % items.size]
+                            key(page) {
                                 Box(
                                     modifier = Modifier.graphicsLayer {
-                                        alpha = layer.visibility
-                                        translationX = -layer.offset * heroWidthPx * HERO_CONTENT_PARALLAX
+                                        val pageOffset = heroPageOffset(pagerState, page)
+                                        alpha = heroPageVisibility(pageOffset)
+                                        translationX = -pageOffset * heroWidthPx * HERO_CONTENT_PARALLAX
                                     },
                                 ) {
                                     HeroContentBlock(
@@ -352,9 +337,6 @@ fun HomeHeroSection(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             items.forEachIndexed { index, _ ->
-                                val activeFraction = visiblePages
-                                    .firstOrNull { it.itemIndex == index }
-                                    ?.visibility ?: 0f
                                 Box(
                                     modifier = Modifier
                                         .clickable {
@@ -366,11 +348,14 @@ fun HomeHeroSection(
                                         }
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.onBackground)
-                                        .graphicsLayer {
-                                            alpha = 0.35f + (0.57f * activeFraction)
-                                        }
-                                        .width(8.dp + (24.dp * activeFraction))
-                                        .height(8.dp),
+                                        // Width follows the swipe in the layout pass only.
+                                        .layout { measurable, _ ->
+                                            val activeFraction = heroItemVisibility(pagerState, index, items.size)
+                                            val width = (8.dp + (24.dp * activeFraction)).roundToPx()
+                                            val height = 8.dp.roundToPx()
+                                            val placeable = measurable.measure(Constraints.fixed(width, height))
+                                            layout(width, height) { placeable.place(0, 0) }
+                                        },
                                 )
                             }
                         }
@@ -381,11 +366,33 @@ fun HomeHeroSection(
     }
 }
 
-private data class HeroPageLayer(
-    val itemIndex: Int,
-    val visibility: Float,
-    val offset: Float,
-)
+/**
+ * Pages with any visibility, least visible first so the most visible one is drawn on top.
+ * Pages (not item indexes) are the keys: with two items the previous and next page show the
+ * same item, and a page keeps its composition (and loaded image) when it becomes current.
+ */
+private fun heroVisiblePages(pagerState: PagerState): List<Int> {
+    val currentPage = pagerState.currentPage
+    return listOf(currentPage - 1, currentPage + 1, currentPage)
+        .filter { page -> page in 0 until pagerState.pageCount }
+        .distinct()
+        .map { page -> page to heroPageVisibility(heroPageOffset(pagerState, page)) }
+        .filter { (_, visibility) -> visibility > 0f }
+        .sortedBy { (_, visibility) -> visibility }
+        .map { (page, _) -> page }
+}
+
+private fun heroPageVisibility(pageOffset: Float): Float = (1f - abs(pageOffset)).coerceIn(0f, 1f)
+
+private fun heroItemVisibility(pagerState: PagerState, itemIndex: Int, itemCount: Int): Float {
+    val currentPage = pagerState.currentPage
+    var best = 0f
+    for (page in (currentPage - 1)..(currentPage + 1)) {
+        if (page < 0 || page >= pagerState.pageCount || page % itemCount != itemIndex) continue
+        best = maxOf(best, heroPageVisibility(heroPageOffset(pagerState, page)))
+    }
+    return best
+}
 
 private fun heroPageOffset(
     pagerState: PagerState,
