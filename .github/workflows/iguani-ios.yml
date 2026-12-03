@@ -33,11 +33,12 @@ jobs:
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
-      IOS_CONFIGURATION: Release
+      IOS_CONFIGURATION: Debug
       # macos-26-intel has 14 GB RAM. A 12 GB heap left the machine swapping: run #4 sat 2 h 20 min in
       # compileKotlinIosArm64 with ~60 MB free and timed out. The optimised (release) Kotlin framework link
-      # does not fit in this RAM at all, so the Kotlin framework is linked in debug mode from the start
-      # (bigger, starts a bit slower, same features; the Xcode app is still Release) with upstream-sized heaps.
+      # does not fit in this RAM at all (OOM at 4.6, 6 and 10 GB), and Kotlin 2.4 ignores KOTLIN_FRAMEWORK_BUILD_TYPE,
+      # so the whole app is built in the Debug configuration (same bundle id and features; Swift/Kotlin unoptimised,
+      # the mpv player is prebuilt so playback is unaffected) with upstream-sized heaps.
       KOTLIN_FRAMEWORK_BUILD_TYPE: debug
       GRADLE_OPTS: -Dfile.encoding=UTF-8
       KOTLIN_DAEMON_JVMARGS: -Xmx2048M
