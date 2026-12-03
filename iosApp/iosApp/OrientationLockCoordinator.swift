@@ -61,7 +61,12 @@ final class OrientationLockAppDelegate: NSObject, UIApplicationDelegate, UNUserN
 final class OrientationLockCoordinator {
     static let shared = OrientationLockCoordinator()
 
-    private(set) var supportedOrientations: UIInterfaceOrientationMask = .allButUpsideDown
+    // iPad apps should support every orientation (HIG); iPhone keeps upside-down off.
+    private static var unlockedOrientations: UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+    }
+
+    private(set) var supportedOrientations: UIInterfaceOrientationMask = OrientationLockCoordinator.unlockedOrientations
     private var observers: [NSObjectProtocol] = []
 
     private init() {}
@@ -83,7 +88,7 @@ final class OrientationLockCoordinator {
     }
 
     private func setLandscapeLock(enabled: Bool) {
-        let nextOrientations: UIInterfaceOrientationMask = enabled ? .landscape : .allButUpsideDown
+        let nextOrientations: UIInterfaceOrientationMask = enabled ? .landscape : OrientationLockCoordinator.unlockedOrientations
         supportedOrientations = nextOrientations
         requestOrientationUpdate(for: nextOrientations, forceRotate: enabled)
     }
