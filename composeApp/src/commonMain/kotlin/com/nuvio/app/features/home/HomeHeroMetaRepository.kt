@@ -115,6 +115,10 @@ internal object HomeHeroMetaRepository {
 internal fun MetaPreview.withHeroMeta(meta: HomeHeroMeta): MetaPreview {
     val details = meta.details
     return copy(
+        // Library / debrid items carry the file name ("www.UIndex.org - The.Circle.US.S08E01...");
+        // the metadata title and logo are the real ones.
+        name = details?.name?.takeIf { it.isNotBlank() }?.let(::cleanDisplayTitle) ?: name,
+        logo = logo?.takeIf { it.isNotBlank() } ?: details?.logo?.takeIf { it.isNotBlank() },
         genres = details?.genres?.takeIf { it.isNotEmpty() } ?: genres,
         imdbRating = details?.imdbRating?.takeIf { it.isNotBlank() } ?: imdbRating,
         runtime = details?.runtime?.takeIf { it.isNotBlank() } ?: runtime,

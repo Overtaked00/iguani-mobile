@@ -1,5 +1,7 @@
 package com.nuvio.app.features.home.components
 
+import com.nuvio.app.features.home.cleanDisplayTitle
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -458,7 +460,7 @@ private fun HeroContentBlock(
             )
         } else {
             Text(
-                text = item.name,
+                text = remember(item.name) { cleanDisplayTitle(item.name) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = onItemClick != null) {
