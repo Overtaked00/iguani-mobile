@@ -38,6 +38,11 @@ build_environment=(
 if [[ -n "${NUVIO_GRADLE_JVMARGS:-}" ]]; then
     build_environment+=("ORG_GRADLE_PROJECT_org.gradle.jvmargs=${NUVIO_GRADLE_JVMARGS}")
 fi
+# iGuani CI: a plain environment variable did not reach the Xcode "Compile Kotlin Framework" phase (run #5 still
+# ran linkReleaseFrameworkIosArm64), so it is also passed below as an Xcode build setting, which Xcode exports to it.
+if [[ -n "${KOTLIN_FRAMEWORK_BUILD_TYPE:-}" ]]; then
+    build_environment+=("KOTLIN_FRAMEWORK_BUILD_TYPE=${KOTLIN_FRAMEWORK_BUILD_TYPE}")
+fi
 if [[ -n "${NUVIO_KOTLIN_NATIVE_JVMARGS:-}" ]]; then
     build_environment+=("ORG_GRADLE_PROJECT_kotlin.native.jvmArgs=${NUVIO_KOTLIN_NATIVE_JVMARGS}")
 fi
@@ -52,6 +57,7 @@ fi
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY= \
+    ${KOTLIN_FRAMEWORK_BUILD_TYPE:+KOTLIN_FRAMEWORK_BUILD_TYPE="${KOTLIN_FRAMEWORK_BUILD_TYPE}"} \
     build
 
 app_path="${derived_data}/Build/Products/${configuration}-iphoneos/Nuvio.app"
