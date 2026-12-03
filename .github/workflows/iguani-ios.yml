@@ -12,6 +12,14 @@ on:
         description: macOS runner label (macos-26 arm64 often has no free capacity)
         required: false
         default: macos-26-intel
+      native_release_args:
+        description: Extra Kotlin/Native flags for the release framework
+        required: false
+        default: -Xdisable-phases=DevirtualizationAnalysis
+      native_heap:
+        description: Heap of the separate Kotlin/Native compiler JVM
+        required: false
+        default: -Xmx9g
   push:
     branches: [iguani]
     paths-ignore:
@@ -23,30 +31,31 @@ permissions:
   contents: write
 
 concurrency:
-  group: iguani-ios
+  # One build at a time on iguani (it publishes); experiment branches each get their own group.
+  group: ${{ github.ref == 'refs/heads/iguani' && 'iguani-ios' || format('iguani-ios-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build unsigned iGuani IPA
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 120
+    timeout-minutes: 240
     env:
       GH_TOKEN: ${{ github.token }}
-      IOS_CONFIGURATION: Debug
-      # macos-26-intel has 14 GB RAM. A 12 GB heap left the machine swapping: run #4 sat 2 h 20 min in
-      # compileKotlinIosArm64 with ~60 MB free and timed out. The optimised (release) Kotlin framework link
-      # does not fit in this RAM at all (OOM at 4.6, 6 and 10 GB), and Kotlin 2.4 ignores KOTLIN_FRAMEWORK_BUILD_TYPE,
-      # so the whole app is built in the Debug configuration (same bundle id and features; Swift/Kotlin unoptimised,
-      # the mpv player is prebuilt so playback is unaffected) with upstream-sized heaps.
-      KOTLIN_FRAMEWORK_BUILD_TYPE: debug
+      # Optimised (Release) app + release Kotlin framework. The release link used to die with
+      # "OutOfMemoryError: Java heap space" in the whole-program DevirtualizationAnalysis pass, inside the Gradle
+      # daemon (Kotlin/Native runs in-process by default, so kotlin.native.jvmArgs was ignored). Now Kotlin/Native
+      # runs in its own JVM (kotlin.native.disableCompilerDaemon) and that one pass is skipped; LLVM optimisation,
+      # DCE and escape analysis still run.
+      IOS_CONFIGURATION: Release
       # The runner's newest Xcode is 26.6; upstream code uses a few iOS 27 SDK APIs (foldable hinge, vertical bar),
       # which are compiled out with this flag (they only matter on iOS 27.1 devices).
       IGUANI_SWIFT_DEFINES: -DIGUANI_NO_IOS27
       GRADLE_OPTS: -Dfile.encoding=UTF-8
       KOTLIN_DAEMON_JVMARGS: -Xmx2048M
-      NUVIO_GRADLE_JVMARGS: -Xmx6144M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024M -XX:+UseParallelGC
-      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx6144M
+      NUVIO_GRADLE_JVMARGS: -Xmx3072M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024M -XX:+UseParallelGC
+      NUVIO_KOTLIN_NATIVE_JVMARGS: ${{ inputs.native_heap || '-Xmx9g' }} -XX:+UseParallelGC
+      NATIVE_RELEASE_ARGS: ${{ inputs.native_release_args || '-Xdisable-phases=DevirtualizationAnalysis' }}
 
     steps:
       - name: Check out source
@@ -84,6 +93,8 @@ jobs:
             echo "org.gradle.jvmargs=${NUVIO_GRADLE_JVMARGS}"
             echo "kotlin.daemon.jvmargs=${KOTLIN_DAEMON_JVMARGS}"
             echo "kotlin.native.jvmArgs=${NUVIO_KOTLIN_NATIVE_JVMARGS}"
+            echo "kotlin.native.disableCompilerDaemon=true"
+            echo "iguani.native.releaseCompilerArgs=${NATIVE_RELEASE_ARGS}"
             echo "org.gradle.workers.max=2"
             echo "kotlin.compiler.execution.strategy=in-process"
           } >> ~/.gradle/gradle.properties
@@ -129,16 +140,22 @@ jobs:
           ) &
           monitor_pid=$!
           trap 'kill "${monitor_pid}" 2>/dev/null || true' EXIT
-          if ! ./scripts/build-ios-ipa.sh; then
-            # The optimised (release) Kotlin/Native link needs ~12 GB of heap. If the
-            # runner cannot give it that, link the Kotlin framework in debug mode instead
-            # (bigger, a bit slower, same features); the Xcode app is still Release.
-            echo "::warning::Release Kotlin framework link failed; retrying with KOTLIN_FRAMEWORK_BUILD_TYPE=debug"
-            ./gradlew --stop || true
-            KOTLIN_FRAMEWORK_BUILD_TYPE=debug ./scripts/build-ios-ipa.sh
-          fi
+          ./scripts/build-ios-ipa.sh
+          ipa="$(find build/ios-ipa -maxdepth 1 -type f -name '*.ipa' -print -quit)"
+          ls -l "${ipa}"
+          framework="$(find build/ios-derived-full-release composeApp/build/bin -name ComposeApp.framework -path '*release*' -print -quit 2>/dev/null || true)"
+          [ -n "${framework}" ] && ls -l "${framework}" || true
+
+      - name: Upload test IPA (experiment branches only)
+        if: github.ref != 'refs/heads/iguani'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iguani-ipa-${{ github.run_number }}
+          path: build/ios-ipa/*.ipa
+          retention-days: 7
 
       - name: Publish release asset iguani.ipa
+        if: github.ref == 'refs/heads/iguani'
         id: release
         run: |
           ipa="$(find build/ios-ipa -maxdepth 1 -type f -name '*.ipa' -print -quit)"
@@ -161,6 +178,7 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Update store.json (SideStore source)
+        if: github.ref == 'refs/heads/iguani'
         env:
           DOWNLOAD_URL: ${{ steps.release.outputs.url }}
           VERSION: ${{ steps.version.outputs.version }}
