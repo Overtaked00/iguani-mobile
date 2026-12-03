@@ -40,6 +40,9 @@ jobs:
       # so the whole app is built in the Debug configuration (same bundle id and features; Swift/Kotlin unoptimised,
       # the mpv player is prebuilt so playback is unaffected) with upstream-sized heaps.
       KOTLIN_FRAMEWORK_BUILD_TYPE: debug
+      # The runner's newest Xcode is 26.6; upstream code uses a few iOS 27 SDK APIs (foldable hinge, vertical bar),
+      # which are compiled out with this flag (they only matter on iOS 27.1 devices).
+      IGUANI_SWIFT_DEFINES: -DIGUANI_NO_IOS27
       GRADLE_OPTS: -Dfile.encoding=UTF-8
       KOTLIN_DAEMON_JVMARGS: -Xmx2048M
       NUVIO_GRADLE_JVMARGS: -Xmx6144M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024M -XX:+UseParallelGC

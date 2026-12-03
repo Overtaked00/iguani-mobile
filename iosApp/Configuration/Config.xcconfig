@@ -4,3 +4,6 @@ TEAM_ID=
 
 PRODUCT_NAME=Nuvio
 PRODUCT_BUNDLE_IDENTIFIER=com.nuvio.app.Nuvio$(TEAM_ID)
+
+// iGuani: CI passes IGUANI_SWIFT_DEFINES=-DIGUANI_NO_IOS27 when it builds with an Xcode older than 27
+OTHER_SWIFT_FLAGS = $(inherited) $(IGUANI_SWIFT_DEFINES)

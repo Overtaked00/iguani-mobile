@@ -58,6 +58,7 @@ fi
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY= \
     ${KOTLIN_FRAMEWORK_BUILD_TYPE:+KOTLIN_FRAMEWORK_BUILD_TYPE="${KOTLIN_FRAMEWORK_BUILD_TYPE}"} \
+    ${IGUANI_SWIFT_DEFINES:+IGUANI_SWIFT_DEFINES="${IGUANI_SWIFT_DEFINES}"} \
     build
 
 app_path="${derived_data}/Build/Products/${configuration}-iphoneos/Nuvio.app"
