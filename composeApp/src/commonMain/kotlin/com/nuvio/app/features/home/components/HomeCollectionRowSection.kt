@@ -194,12 +194,15 @@ private fun CollectionFolderCard(
     }
 }
 
-private fun collectionFolderCardImageUrl(folder: CollectionFolder): String? {
-    return if (folder.mobileFocusGifEnabled) {
-        firstNonBlank(folder.focusGifUrl, folder.coverImageUrl)
-    } else {
-        firstNonBlank(folder.coverImageUrl)
-    }
+/**
+ * The static cover wins whenever there is one. Focus GIFs are TV focus animations (logo intros
+ * that start on a black frame and play "only while focused"); a phone has no focus, so playing
+ * them for every card at once left the row black and decoding. The GIF is only used for a folder
+ * that has no cover at all.
+ */
+internal fun collectionFolderCardImageUrl(folder: CollectionFolder): String? {
+    return firstNonBlank(folder.coverImageUrl)
+        ?: if (folder.mobileFocusGifEnabled) firstNonBlank(folder.focusGifUrl) else null
 }
 
 private fun firstNonBlank(vararg candidates: String?): String? {
