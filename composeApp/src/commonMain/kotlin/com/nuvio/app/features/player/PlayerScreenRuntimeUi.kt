@@ -484,6 +484,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                     )
                 }
             },
+            onCastClick = castClickHandler(),
             onSubmitIntroClick = if (
                 isSeries &&
                 playerSettingsUiState.introSubmitEnabled &&
