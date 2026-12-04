@@ -456,6 +456,16 @@ kotlin {
             baseName = "ComposeApp"
             isStatic = true
             freeCompilerArgs += listOf("-Xbinary=bundleId=$iosFrameworkBundleId")
+            // iGuani CI: extra Kotlin/Native flags for the optimised (release) framework only, e.g.
+            // -Xdisable-phases=DevirtualizationAnalysis,RemoveRedundantCallsToStaticInitializersPhase. Those
+            // whole-program passes need >10 GB of heap for this app and ran out of memory on the 14 GB GitHub
+            // runner; LLVM optimisation is unaffected.
+            if (buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE) {
+                val releaseArgs = providers.gradleProperty("iguani.native.releaseCompilerArgs").orNull
+                if (!releaseArgs.isNullOrBlank()) {
+                    freeCompilerArgs += releaseArgs.trim().split(Regex("\\s+"))
+                }
+            }
             if (iosDistribution == "full") {
                 linkerOpts(
                     "-lc++",

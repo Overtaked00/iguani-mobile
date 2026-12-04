@@ -18,7 +18,18 @@
       "iconURL": "https://raw.githubusercontent.com/Overtaked00/iguani-mobile/iguani/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png",
       "tintColor": "#3FA535",
       "category": "entertainment",
-      "versions": [],
+      "versions": [
+        {
+          "version": "1.1.0-beta.4-ig8",
+          "buildVersion": "1008",
+          "date": "2026-12-03T17:36:46Z",
+          "localizedDescription": "iGuani build 8 (f9054c4).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-8/iguani.ipa",
+          "size": 105595785,
+          "sha256": "d40600d624cac82ea2b6af76e7f2c2b8e36e925101f7202dc0967ea071e4f9a6",
+          "minOSVersion": "16.1"
+        }
+      ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {
