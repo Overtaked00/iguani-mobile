@@ -242,6 +242,7 @@ object HomeRepository {
                 .map { section -> section.withPosterOverlay().withReleaseFilter() }
                 .flatMap { section -> section.items }
                 .distinctBy { item -> "${item.type}:${item.id}" }
+                .preferHeroArtwork()
                 .shuffled(heroRandom)
                 .take(HOME_HERO_ITEM_LIMIT)
         } else {
@@ -249,7 +250,7 @@ object HomeRepository {
         }
         lastPublishedCatalogHeroEmpty = snapshot.heroEnabled && catalogHeroItems.isEmpty()
         val heroItems = if (snapshot.heroEnabled) {
-            catalogHeroItems.ifEmpty { cachedCollectionHeroItems }
+            catalogHeroItems.ifEmpty { cachedCollectionHeroItems.preferHeroArtwork() }
         } else {
             emptyList()
         }
@@ -513,3 +514,14 @@ private fun prioritizeDefinitions(
     }
     return priority + remainder
 }
+
+/** iGuani (as on TV, MetaPreview.hasHeroArtwork): the hero needs a backdrop. */
+internal fun MetaPreview.hasHeroArtwork(): Boolean = !banner.isNullOrBlank()
+
+/**
+ * Library / debrid titles without a backdrop drew a black hero with just a file-name title
+ * ("The Circle US", "[UQW] Black Clover"); the TV app leaves them out of the hero. When no item at
+ * all has a backdrop, the posters are kept so the hero is not empty.
+ */
+internal fun List<MetaPreview>.preferHeroArtwork(): List<MetaPreview> =
+    filter { it.hasHeroArtwork() }.ifEmpty { this }

@@ -251,6 +251,8 @@ private fun FolderCoverImage(
         modifier = Modifier
             .fillMaxWidth()
             .clipToBounds()
+            // A neutral placeholder while the cover downloads, instead of a black gap.
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .layout { measurable, constraints ->
                 val full = fullHeightPx.roundToInt()
                 val visible = visibleHeightPx().roundToInt().coerceIn(0, full)

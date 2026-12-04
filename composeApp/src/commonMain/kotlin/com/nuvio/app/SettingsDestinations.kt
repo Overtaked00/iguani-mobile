@@ -158,7 +158,9 @@ internal fun FolderDestination(
     onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)? = null,
 ) {
     val onBack = rememberGuardedPopBackStack(navController, route)
-    LaunchedEffect(route.collectionId, route.folderId) {
+    // Set the folder up before the first frame: from a LaunchedEffect the page drew one frame with
+    // the previous (or no) folder, a blank cover and no rows, before the right one appeared.
+    remember(route.collectionId, route.folderId) {
         FolderDetailRepository.initialize(route.collectionId, route.folderId)
     }
     FolderDetailScreen(
