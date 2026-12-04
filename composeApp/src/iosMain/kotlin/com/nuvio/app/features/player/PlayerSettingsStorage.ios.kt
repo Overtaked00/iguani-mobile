@@ -84,6 +84,7 @@ actual object PlayerSettingsStorage {
     private const val backBufferDurationMsKey = "back_buffer_duration_ms"
     private const val targetBufferSizeMbKey = "target_buffer_size_mb"
     private const val streamAutoPlayModeKey = "stream_auto_play_mode"
+    private const val iguaniAlwaysChooseKey = "iguani_always_choose"
     private const val streamAutoPlaySourceKey = "stream_auto_play_source"
     private const val streamAutoPlaySelectedAddonsKey = "stream_auto_play_selected_addons"
     private const val streamAutoPlaySelectedPluginsKey = "stream_auto_play_selected_plugins"
@@ -935,6 +936,10 @@ actual object PlayerSettingsStorage {
     actual fun saveStreamAutoPlayMode(mode: String) {
         NSUserDefaults.standardUserDefaults.setObject(mode, forKey = ProfileScopedKey.of(streamAutoPlayModeKey))
     }
+
+    actual fun loadIguaniAlwaysChoose(): Boolean? = loadBoolean(iguaniAlwaysChooseKey)
+
+    actual fun saveIguaniAlwaysChoose(enabled: Boolean) = saveBoolean(iguaniAlwaysChooseKey, enabled)
 
     actual fun loadStreamAutoPlaySource(): String? {
         val defaults = NSUserDefaults.standardUserDefaults

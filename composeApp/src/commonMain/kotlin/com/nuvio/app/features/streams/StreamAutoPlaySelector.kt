@@ -52,6 +52,7 @@ object StreamAutoPlaySelector {
         bingeGroupOnly: Boolean = false,
         debridEnabled: Boolean = true,
         activeResolverProviderId: String? = null,
+        smartTarget: SmartBestRank.Target? = null,
     ): StreamItem? =
         evaluateAutoPlayStream(
             streams = streams,
@@ -66,6 +67,7 @@ object StreamAutoPlaySelector {
             bingeGroupOnly = bingeGroupOnly,
             debridEnabled = debridEnabled,
             activeResolverProviderId = activeResolverProviderId,
+            smartTarget = smartTarget,
         ).stream
 
     fun evaluateAutoPlayStream(
@@ -81,6 +83,7 @@ object StreamAutoPlaySelector {
         bingeGroupOnly: Boolean = false,
         debridEnabled: Boolean = true,
         activeResolverProviderId: String? = null,
+        smartTarget: SmartBestRank.Target? = null,
     ): StreamAutoPlayEvaluation {
         if (streams.isEmpty()) return StreamAutoPlayEvaluation()
 
@@ -138,6 +141,8 @@ object StreamAutoPlaySelector {
         val matchingStreams = when (mode) {
             StreamAutoPlayMode.MANUAL -> emptyList()
             StreamAutoPlayMode.FIRST_STREAM -> candidateStreams
+            // Best first; CAM/extras/other-episode files are dropped, so nothing left opens the list.
+            StreamAutoPlayMode.SMART_BEST -> SmartBestRank.rank(candidateStreams, smartTarget)
             StreamAutoPlayMode.REGEX_MATCH -> {
                 val pattern = regexPattern.trim()
 

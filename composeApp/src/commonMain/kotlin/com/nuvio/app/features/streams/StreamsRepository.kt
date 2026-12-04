@@ -9,6 +9,8 @@ import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridStreamPresentation
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.player.isAnimeContent
+import com.nuvio.app.features.player.originalLanguage
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.plugins.PluginsUiState
@@ -286,6 +288,12 @@ object StreamsRepository {
             val autoPlayAddonIds = installedAddonIds + listOfNotNull(usenetSource?.addonId)
             var autoSelectTriggered = false
             var timeoutElapsed = false
+            // iGuani SMART_BEST: what Play was pressed on (episode + the title's original language).
+            val smartTarget = SmartBestRank.Target(
+                season = season,
+                episode = episode,
+                originalLanguage = smartBestOriginalLanguage(type = type, metaId = parentMetaId ?: videoId),
+            )
             fun evaluateAutoPlay(bingeGroupOnly: Boolean = false): StreamAutoPlayEvaluation =
                 StreamAutoPlaySelector.evaluateAutoPlayStream(
                     streams = _uiState.value.groups.flatMap { it.streams },
@@ -300,6 +308,7 @@ object StreamsRepository {
                     bingeGroupOnly = bingeGroupOnly,
                     debridEnabled = debridSettings.canResolvePlayableLinks,
                     activeResolverProviderId = debridSettings.activeResolverProviderId,
+                    smartTarget = smartTarget,
                 )
 
             fun settleAutoPlay(evaluation: StreamAutoPlayEvaluation) {
@@ -619,4 +628,16 @@ object StreamsRepository {
     fun setOverlayVisible(visible: Boolean, message: String? = null) {
         _uiState.update { it.copy(showDirectAutoPlayOverlay = visible, overlayMessage = message) }
     }
+}
+
+/** The title's original language for SMART_BEST, from the meta already loaded for the details page. */
+private fun smartBestOriginalLanguage(type: String, metaId: String): String? {
+    val meta = runCatching {
+        MetaDetailsRepository.peek(type, metaId)
+            ?: MetaDetailsRepository.peek("series", metaId)
+            ?: MetaDetailsRepository.peek("movie", metaId)
+    }.getOrNull()
+    val language = meta?.originalLanguage()
+        ?: "ja".takeIf { isAnimeContent(id = metaId, type = type, genres = emptyList(), country = null) }
+    return language?.substringBefore('-')?.takeIf { it.length == 2 }
 }

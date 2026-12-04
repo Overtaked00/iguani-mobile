@@ -137,6 +137,9 @@ internal expect object PlayerSettingsStorage {
     fun saveTargetBufferSizeMb(value: Int)
     fun loadStreamAutoPlayMode(): String?
     fun saveStreamAutoPlayMode(mode: String)
+    /** iGuani: true once the viewer chose Manual themselves (a stored MANUAL without it is the old default). */
+    fun loadIguaniAlwaysChoose(): Boolean?
+    fun saveIguaniAlwaysChoose(enabled: Boolean)
     fun loadStreamAutoPlaySource(): String?
     fun saveStreamAutoPlaySource(source: String)
     fun loadStreamAutoPlaySelectedAddons(): Set<String>?
