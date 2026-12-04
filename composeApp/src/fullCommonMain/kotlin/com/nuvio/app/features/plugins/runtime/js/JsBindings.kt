@@ -188,7 +188,10 @@ internal object JsBindings {
             var headers = __normalize_fetch_headers(options.headers);
             var body = __normalize_fetch_body(options.body);
             var followRedirects = options.redirect !== 'manual';
-            var result = await __native_fetch(url, method, JSON.stringify(headers), body.kind, body.value, followRedirects);
+            // iGuani: optional per-request time limit, fetch(url, {timeout: ms}), as on the TV app, so one dead
+            // host can't hold a plugin (e.g. iGuani Live) until the whole plugin run times out with no links.
+            var timeoutMs = options.timeout ? String(options.timeout) : '';
+            var result = await __native_fetch(url, method, JSON.stringify(headers), body.kind, body.value, followRedirects, timeoutMs);
             var parsed = JSON.parse(result);
             var responseBytes = __fetch_base64_to_bytes(parsed.bodyBase64);
             return {

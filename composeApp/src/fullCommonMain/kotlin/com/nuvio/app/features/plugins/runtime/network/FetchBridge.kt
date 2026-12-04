@@ -6,6 +6,7 @@ import com.dokar.quickjs.binding.asyncFunction
 import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.plugins.runtime.host.HostModule
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,26 +30,37 @@ internal class FetchBridge : HostModule {
             val bodyKind = args.getOrNull(3)?.toString() ?: "none"
             val body = args.getOrNull(4)?.toString() ?: ""
             val followRedirects = args.getOrNull(5) as? Boolean ?: true
+            // iGuani: fetch(url, {timeout: ms}) — 0.5 to 30 s; anything else keeps the client's own limits
+            val timeoutMs = args.getOrNull(6)?.toString()?.toDoubleOrNull()?.toLong()?.takeIf { it in 500L..30_000L }
             try {
-                performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects)
+                if (timeoutMs != null) {
+                    withTimeoutOrNull(timeoutMs) {
+                        performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects)
+                    } ?: failedFetchJson(url, "Timed out after $timeoutMs ms")
+                } else {
+                    performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects)
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
                 log.e(t) { "Fetch bridge error for $method $url" }
-                JsonObject(
-                    mapOf(
-                        "ok" to JsonPrimitive(false),
-                        "status" to JsonPrimitive(0),
-                        "statusText" to JsonPrimitive(t.message ?: "Fetch failed"),
-                        "url" to JsonPrimitive(url),
-                        "body" to JsonPrimitive(""),
-                        "bodyBase64" to JsonPrimitive(""),
-                        "headers" to JsonObject(emptyMap()),
-                    ),
-                ).toString()
+                failedFetchJson(url, t.message ?: "Fetch failed")
             }
         }
     }
+
+    private fun failedFetchJson(url: String, statusText: String): String =
+        JsonObject(
+            mapOf(
+                "ok" to JsonPrimitive(false),
+                "status" to JsonPrimitive(0),
+                "statusText" to JsonPrimitive(statusText),
+                "url" to JsonPrimitive(url),
+                "body" to JsonPrimitive(""),
+                "bodyBase64" to JsonPrimitive(""),
+                "headers" to JsonObject(emptyMap()),
+            ),
+        ).toString()
 
     private suspend fun performNativeFetch(
         url: String,

@@ -6,6 +6,7 @@ import com.nuvio.app.features.addons.fetchAddonResponseText
 import com.nuvio.app.features.debrid.LocalDebridAvailabilityService
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.plugins.pluginContentId
+import com.nuvio.app.features.plugins.pluginTypeFor
 import com.nuvio.app.features.servers.ServerStreamSource
 import com.nuvio.app.features.usenet.UsenetStreamSource
 import kotlinx.coroutines.CoroutineScope
@@ -287,7 +288,7 @@ private fun CoroutineScope.launchStreamSearchTasks(
                         season = targets.season,
                         episode = targets.episode,
                     ),
-                    mediaType = targets.type,
+                    mediaType = pluginTypeFor(targets.type, targets.videoId),
                     season = targets.season,
                     episode = targets.episode,
                 ).fold(

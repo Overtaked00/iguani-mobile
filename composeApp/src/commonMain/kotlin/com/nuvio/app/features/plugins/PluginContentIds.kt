@@ -22,3 +22,16 @@ internal fun pluginContentId(
 
     return withoutEpisodeSuffix.substringBefore('/').ifBlank { trimmed }
 }
+
+/**
+ * iGuani: live sports games and channels from the Sports addon ("sports:<game>" / "sports:ch:<channel>") run
+ * plugins of their own type, "live" (as on the TV app), so a live-links plugin such as iGuani Live runs for them
+ * and never for films or shows. The addon itself lists these items as type "tv", which no live plugin declares.
+ */
+internal const val IGUANI_LIVE_PLUGIN_TYPE = "live"
+
+internal fun isIguaniLiveId(videoId: String): Boolean = videoId.trim().startsWith("sports:", ignoreCase = true)
+
+/** The plugin type to look up and pass to plugins for [videoId]: "live" for live games/channels, else [type]. */
+internal fun pluginTypeFor(type: String, videoId: String): String =
+    if (isIguaniLiveId(videoId)) IGUANI_LIVE_PLUGIN_TYPE else type
