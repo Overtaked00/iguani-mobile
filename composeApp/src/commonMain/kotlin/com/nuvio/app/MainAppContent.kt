@@ -1728,6 +1728,8 @@ internal fun MainAppContent(
                         route = route,
                         navController = navController,
                         onCatalogClick = onCatalogClick,
+                        onContinueWatchingClick = onContinueWatchingClick,
+                        onContinueWatchingLongPress = onContinueWatchingLongPress,
                     )
                 }
                     }.let { provider ->
