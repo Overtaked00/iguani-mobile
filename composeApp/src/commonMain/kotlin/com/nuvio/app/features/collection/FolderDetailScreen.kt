@@ -399,7 +399,7 @@ private fun RowsContent(
         allSections.mapNotNull { section ->
             val catalogId = (section.target as? CatalogTarget.Addon)?.catalogId
             if (!isServiceContinueWatchingRow(catalogId, section.title)) return@mapNotNull null
-            section.key to homeContinueWatching.forServiceRow(section.items.map { it.id }.toSet())
+            section.key to homeContinueWatching.forServiceRow(section.items)
         }.toMap()
     }
     // A Continue Watching row with nothing in progress on Home is hidden instead of showing posters.
