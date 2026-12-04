@@ -23,6 +23,7 @@ import com.nuvio.app.features.catalog.supportsPagination
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.home.cleanDisplayTitle
 import com.nuvio.app.features.home.filterReleasedItems
 import com.nuvio.app.core.poster.withCustomPosterUrls
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
@@ -90,7 +91,16 @@ object SearchRepository {
         val hasPendingAddonManifests = enabledAddons.hasPendingEnabledManifests()
         val addonManifestErrorMessage = enabledAddons.firstEnabledManifestError()
         val activeAddons = enabledAddons.filter { it.manifest != null }
-        val serverSearches = ServerCatalog.searchTargets()
+        val allServerSearches = ServerCatalog.searchTargets()
+        val searchTargets = iguaniSearchTargets(
+            buildSearchRequests(
+                addons = activeAddons,
+                query = normalizedQuery,
+            ),
+        )
+        // iGuani (as on TV): when one good search source answers (Top 10s search or Nuvio TMDB), it is
+        // the whole search; media-server libraries and every other addon catalog stay out.
+        val serverSearches = if (searchTargets.isFocused) emptyList() else allServerSearches
         if (activeAddons.isEmpty() && serverSearches.isEmpty()) {
             activeJob?.cancel()
             lastRequestKey = null
@@ -106,10 +116,7 @@ object SearchRepository {
             return
         }
 
-        val requests = buildSearchRequests(
-            addons = activeAddons,
-            query = normalizedQuery,
-        )
+        val requests = searchTargets.requests
         if (requests.isEmpty() && serverSearches.isEmpty()) {
             activeJob?.cancel()
             lastRequestKey = null
@@ -480,7 +487,8 @@ object SearchRepository {
             manifestUrl = manifest.transportUrl,
             type = type,
             catalogId = catalogId,
-            search = query,
+            // iGuani (as on TV): Nuvio's TMDB catalog finds no shows for "The Circle" but 16 for "the circle".
+            search = query.lowercase(),
             forceRefresh = forceRefresh,
         ).withUnreleasedFilter()
         val posterPattern = com.nuvio.app.core.poster.CustomPosterUrlRepository.let {
@@ -488,6 +496,9 @@ object SearchRepository {
             it.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.SEARCH)
         }
         val items = page.items.withCustomPosterUrls(posterPattern)
+            // Library / debrid results carry raw file names ("www.UIndex.org - Survivor.S48…").
+            .map { item -> item.copy(name = cleanDisplayTitle(item.name)) }
+            .rankedForQuery(query)
         require(items.isNotEmpty()) {
             getString(Res.string.search_error_no_results_for_catalog, catalogName)
         }
@@ -639,7 +650,93 @@ private data class IndexedSearchResult(
 )
 
 private fun Array<IndexedSearchResult?>.orderedSections(): List<HomeCatalogSection> =
-    mapNotNull { result -> result?.section }
+    mapNotNull { result -> result?.section }.withoutRepeatedTitles()
+
+/**
+ * iGuani: a title shows once, in the first row that has it (same id, or same name and year), and
+ * rows left empty are dropped, so several catalogs answering with the same "Survivor" don't fill
+ * the screen with repeats.
+ */
+internal fun List<HomeCatalogSection>.withoutRepeatedTitles(): List<HomeCatalogSection> {
+    val seen = HashSet<String>()
+    return mapNotNull { section ->
+        val items = section.items.filter { item ->
+            val idKey = "id:${item.type}:${item.id}"
+            // Name + year only when the year is known: two same-named shows without one stay apart.
+            val year = item.releaseInfo?.let { YearRegex.find(it)?.value }
+            val titleKey = year?.let { "title:${item.type}:${searchTitleKey(item.name)}:$it" }
+            val fresh = idKey !in seen && (titleKey == null || titleKey !in seen)
+            seen += idKey
+            titleKey?.let { seen += it }
+            fresh
+        }
+        if (items.isEmpty()) null else section.copy(items = items)
+    }
+}
+
+private val NonAlphanumericRun = Regex("[^a-z0-9]+")
+private val YearRegex = Regex("\\b(19|20)\\d{2}\\b")
+
+private fun searchTitleKey(name: String): String =
+    name.lowercase().replace(NonAlphanumericRun, " ").trim().removePrefix("the ")
+
+/** iGuani (as on TV): inside a row, exact title matches first, then titles starting with the search, then the rest. */
+internal fun List<MetaPreview>.rankedForQuery(query: String): List<MetaPreview> {
+    val q = searchTitleKey(query)
+    if (q.isEmpty()) return this
+    return withIndex().sortedWith(
+        compareBy<IndexedValue<MetaPreview>>({ (_, item) ->
+            val n = searchTitleKey(item.name)
+            when {
+                n == q -> 0
+                n.startsWith(q) -> 1
+                n.contains(q) -> 2
+                else -> 3
+            }
+        }, { it.index }),
+    ).map { it.value }
+}
+
+private class SearchTargets(
+    val requests: List<SearchCatalogRequest>,
+    /** True when one preferred source is the whole search (TV's buildSearchTargets). */
+    val isFocused: Boolean,
+)
+
+private const val IguaniTop10AddonId = "community.iguani.top10"
+private const val IguaniSearchCatalogId = "iguani-search"
+private const val SportsLiveAddonId = "community.sportslive.merged"
+private const val SportsSearchCatalogId = "sports-search"
+private const val NuvioTmdbAddonId = "com.nuvio.tmdb.catalogs"
+
+/**
+ * iGuani: which catalogs a search asks, as the TV app does (SearchViewModel.buildSearchTargets).
+ * Asking every addon gave 14+ rows of repeats (two movie databases, PLEX/Netflix/"other" lists,
+ * IPTV, anime, raw file names). So:
+ *  1. the iGuani Top 10s search (TMDB results with each show's run and network): Series, then
+ *     Movies, plus live games from the sports addon as the last row;
+ *  2. else Nuvio's TMDB catalogs: Series, then Movies;
+ *  3. else every movie / series / anime search catalog, without CNC's IPTV lists.
+ */
+private fun iguaniSearchTargets(all: List<SearchCatalogRequest>): SearchTargets {
+    val distinct = all.distinctBy { request ->
+        "${request.addon.manifest?.id}:${request.type}:${request.catalogId}"
+    }
+    fun SearchCatalogRequest.addonId(): String? = addon.manifest?.id
+    val seriesFirst = compareBy<SearchCatalogRequest> { if (it.type == "series") 0 else 1 }
+    val iguani = distinct.filter { it.addonId() == IguaniTop10AddonId && it.catalogId == IguaniSearchCatalogId }
+    val sports = distinct.filter { it.addonId() == SportsLiveAddonId && it.catalogId == SportsSearchCatalogId }
+    if (iguani.size >= 2) return SearchTargets(iguani.sortedWith(seriesFirst) + sports, isFocused = true)
+    val tmdb = distinct.filter { it.addonId() == NuvioTmdbAddonId && (it.type == "series" || it.type == "movie") }
+    if (tmdb.isNotEmpty()) return SearchTargets(tmdb.sortedWith(seriesFirst), isFocused = true)
+    return SearchTargets(
+        requests = distinct.filter { request ->
+            request.type in setOf("movie", "series", "anime") &&
+                !request.addon.displayTitle.contains("CNC", ignoreCase = true)
+        },
+        isFocused = false,
+    )
+}
 
 private fun CatalogPage.withUnreleasedFilter(): CatalogPage {
     if (!HomeCatalogSettingsRepository.snapshot().hideUnreleasedContent) return this
