@@ -205,7 +205,7 @@ object PlayerSettingsRepository {
     private var vodCacheEnabled = false
     private var vodCacheSizeMode = VodCacheSizeMode.AUTO
     private var vodCacheSizeMb = VodCacheSizing.DEFAULT_SIZE_MB
-    private var streamAutoPlayMode = StreamAutoPlayMode.MANUAL
+    private var streamAutoPlayMode = StreamAutoPlayMode.SMART_BEST
     private var streamAutoPlaySource = StreamAutoPlaySource.ALL_SOURCES
     private var streamAutoPlaySelectedAddons: Set<String> = emptySet()
     private var streamAutoPlaySelectedPlugins: Set<String> = emptySet()
@@ -312,7 +312,7 @@ object PlayerSettingsRepository {
         vodCacheSizeMode = VodCacheSizeMode.AUTO
         vodCacheSizeMb = VodCacheSizing.DEFAULT_SIZE_MB
         applyExoPlayerNativeMemory(false)
-        streamAutoPlayMode = StreamAutoPlayMode.MANUAL
+        streamAutoPlayMode = StreamAutoPlayMode.SMART_BEST
         streamAutoPlaySource = StreamAutoPlaySource.ALL_SOURCES
         streamAutoPlaySelectedAddons = emptySet()
         streamAutoPlaySelectedPlugins = emptySet()
@@ -464,9 +464,11 @@ object PlayerSettingsRepository {
             ?: PlaybackBufferSettings.DEFAULT_BACK_BUFFER_MS
         targetBufferSizeMb = PlayerSettingsStorage.loadTargetBufferSizeMb()
             ?: PlaybackBufferSettings.DEFAULT_TARGET_BUFFER_MB
-        streamAutoPlayMode = PlayerSettingsStorage.loadStreamAutoPlayMode()
-            ?.let { runCatching { StreamAutoPlayMode.valueOf(it) }.getOrNull() }
-            ?: StreamAutoPlayMode.MANUAL
+        streamAutoPlayMode = iguaniEffectiveAutoPlayMode(
+            stored = PlayerSettingsStorage.loadStreamAutoPlayMode()
+                ?.let { runCatching { StreamAutoPlayMode.valueOf(it) }.getOrNull() },
+            alwaysChoose = PlayerSettingsStorage.loadIguaniAlwaysChoose() == true,
+        )
         streamAutoPlaySource = PlayerSettingsStorage.loadStreamAutoPlaySource()
             ?.let { runCatching { StreamAutoPlaySource.valueOf(it) }.getOrNull() }
             ?: StreamAutoPlaySource.ALL_SOURCES
@@ -1070,6 +1072,8 @@ object PlayerSettingsRepository {
         streamAutoPlayMode = mode
         publish()
         PlayerSettingsStorage.saveStreamAutoPlayMode(mode.name)
+        // Choosing Manual here is the viewer's own choice and sticks (see iguaniEffectiveAutoPlayMode).
+        PlayerSettingsStorage.saveIguaniAlwaysChoose(mode == StreamAutoPlayMode.MANUAL)
     }
 
     fun setStreamAutoPlaySource(source: StreamAutoPlaySource) {
@@ -1552,3 +1556,16 @@ object PlayerSettingsRepository {
         }
     }
 }
+
+/**
+ * iGuani (as on TV, PlayerSettingsDataStore.iguaniEffectiveAutoPlayMode): no stored mode (a new
+ * install) is SMART_BEST, and so is a stored MANUAL the viewer never chose (the old default, or one
+ * synced from another device). A MANUAL chosen in settings ([alwaysChoose]) stays MANUAL; other
+ * modes are kept as they are.
+ */
+internal fun iguaniEffectiveAutoPlayMode(stored: StreamAutoPlayMode?, alwaysChoose: Boolean): StreamAutoPlayMode =
+    when {
+        stored == null -> StreamAutoPlayMode.SMART_BEST
+        stored == StreamAutoPlayMode.MANUAL && !alwaysChoose -> StreamAutoPlayMode.SMART_BEST
+        else -> stored
+    }

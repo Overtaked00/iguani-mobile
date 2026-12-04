@@ -13,6 +13,7 @@ import com.nuvio.app.features.collection.FolderDetailRepository
 import com.nuvio.app.features.collection.FolderDetailScreen
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.settings.SettingsScreen
+import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.navigation.AppRoute
 import com.nuvio.app.navigation.CollectionEditorPageRoute
 import com.nuvio.app.navigation.CollectionEditorRoute
@@ -153,14 +154,20 @@ internal fun FolderDestination(
     route: FolderDetailRoute,
     navController: NuvioNavigator,
     onCatalogClick: (HomeCatalogSection) -> Unit,
+    onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)? = null,
+    onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)? = null,
 ) {
     val onBack = rememberGuardedPopBackStack(navController, route)
-    LaunchedEffect(route.collectionId, route.folderId) {
+    // Set the folder up before the first frame: from a LaunchedEffect the page drew one frame with
+    // the previous (or no) folder, a blank cover and no rows, before the right one appeared.
+    remember(route.collectionId, route.folderId) {
         FolderDetailRepository.initialize(route.collectionId, route.folderId)
     }
     FolderDetailScreen(
         onBack = onBack,
         onCatalogClick = onCatalogClick,
         onPosterClick = rememberOpenMeta(navController),
+        onContinueWatchingClick = onContinueWatchingClick,
+        onContinueWatchingLongPress = onContinueWatchingLongPress,
     )
 }

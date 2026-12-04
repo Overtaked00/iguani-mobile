@@ -7,12 +7,29 @@ internal val PlayerScreenRuntime.contentLanguage: String?
         }
         return metadata.firstNotNullOfOrNull { normalizeLanguageCode(it.language) }
             ?: normalizeLanguageCode(args.contentLanguage)
+            // iGuani: anime without a language in its meta (Kitsu and friends) is Japanese.
+            ?: "ja".takeIf {
+                isAnimeContent(id = parentMetaId, type = parentMetaType, genres = emptyList(), country = null) ||
+                    metadata.any { isAnimeContent(it.id, it.type, it.genres, it.country) }
+            }
             ?: metadata.firstNotNullOfOrNull { countryToLanguageCode(it.country) }
     }
 
+/** iGuani: this title is anime (Kitsu/MAL/AniList id, "Anime" genre, or Animation from Japan). */
+internal val PlayerScreenRuntime.isAnimeTitle: Boolean
+    get() = isAnimeContent(id = parentMetaId, type = parentMetaType, genres = emptyList(), country = null) ||
+        listOfNotNull(metaUiState.meta, playerMeta)
+            .filter { it.id == parentMetaId && it.type == parentMetaType }
+            .any { isAnimeContent(it.id, it.type, it.genres, it.country) }
+
 internal val PlayerScreenRuntime.preferredAudioLanguageTargets: List<String>
     get() = resolvePreferredAudioLanguageTargets(
-        preferredAudioLanguage = playerSettingsUiState.preferredAudioLanguage,
+        // iGuani (as on TV, where the default is "Original"): anime plays in its original Japanese
+        // audio unless a specific language was chosen; everything else keeps the device language.
+        preferredAudioLanguage = iguaniAnimeAudioPreference(
+            preferredAudioLanguage = playerSettingsUiState.preferredAudioLanguage,
+            isAnime = isAnimeTitle,
+        ),
         secondaryPreferredAudioLanguage = playerSettingsUiState.secondaryPreferredAudioLanguage,
         deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
         contentOriginalLanguage = contentLanguage,
@@ -63,4 +80,32 @@ internal fun PlayerScreenRuntime.refreshAudioTracksIfChanged() {
     if (tracks !== audioTracks && tracks != audioTracks) {
         refreshTracks()
     }
+}
+
+/** The device-language default becomes "Original" for anime; a chosen language is kept. */
+internal fun iguaniAnimeAudioPreference(preferredAudioLanguage: String, isAnime: Boolean): String {
+    if (!isAnime) return preferredAudioLanguage
+    val normalized = normalizeLanguageCode(preferredAudioLanguage) ?: AudioLanguageOption.DEVICE
+    return if (normalized == AudioLanguageOption.DEVICE) AudioLanguageOption.ORIGINAL else preferredAudioLanguage
+}
+
+/**
+ * iGuani (as on TV, where English subtitles are on by default): when no subtitle language is set and
+ * the title plays in its non-English original audio (anime in Japanese), English subtitles come on.
+ */
+internal fun iguaniOriginalAudioSubtitleTargets(
+    preferredSubtitleTargets: List<String>,
+    preferredSubtitleLanguage: String?,
+    contentOriginalLanguage: String?,
+    preferredAudioTargets: List<String>,
+): List<String> {
+    if (preferredSubtitleTargets.isNotEmpty()) return preferredSubtitleTargets
+    if (preferredSubtitleLanguage != null && preferredSubtitleLanguage != SubtitleLanguageOption.NONE) {
+        return preferredSubtitleTargets
+    }
+    val original = contentOriginalLanguage?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        ?: return preferredSubtitleTargets
+    if (original == "en" || original.startsWith("en-")) return preferredSubtitleTargets
+    val playsOriginal = preferredAudioTargets.firstOrNull()?.equals(original, ignoreCase = true) == true
+    return if (playsOriginal) listOf("en") else preferredSubtitleTargets
 }

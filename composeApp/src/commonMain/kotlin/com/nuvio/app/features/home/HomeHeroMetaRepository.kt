@@ -119,6 +119,10 @@ internal fun MetaPreview.withHeroMeta(meta: HomeHeroMeta): MetaPreview {
         // the metadata title and logo are the real ones.
         name = details?.name?.takeIf { it.isNotBlank() }?.let(::cleanDisplayTitle) ?: name,
         logo = logo?.takeIf { it.isNotBlank() } ?: details?.logo?.takeIf { it.isNotBlank() },
+        // A hero item with no backdrop of its own takes the metadata's (TMDB / Cinemeta) instead of
+        // showing a black page.
+        banner = banner?.takeIf { it.isNotBlank() } ?: details?.background?.takeIf { it.isNotBlank() },
+        poster = poster?.takeIf { it.isNotBlank() } ?: details?.poster?.takeIf { it.isNotBlank() },
         genres = details?.genres?.takeIf { it.isNotEmpty() } ?: genres,
         imdbRating = details?.imdbRating?.takeIf { it.isNotBlank() } ?: imdbRating,
         runtime = details?.runtime?.takeIf { it.isNotBlank() } ?: runtime,

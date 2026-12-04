@@ -59,12 +59,20 @@ import com.nuvio.app.core.ui.NuvioPosterShape
 import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
+import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.home.canOpenCatalog
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.home.components.HomeCatalogRowSection
+import com.nuvio.app.features.home.components.HomeContinueWatchingSection
+import com.nuvio.app.features.home.SharedContinueWatching
+import com.nuvio.app.features.home.forServiceRow
+import com.nuvio.app.features.home.isServiceContinueWatchingRow
+import com.nuvio.app.features.watchprogress.ContinueWatchingItem
+import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.navigation.LocalUseNativeNavigation
@@ -84,6 +92,8 @@ fun FolderDetailScreen(
     onBack: () -> Unit,
     onCatalogClick: (HomeCatalogSection) -> Unit,
     onPosterClick: (MetaPreview) -> Unit,
+    onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)? = null,
+    onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)? = null,
 ) {
     val uiState by FolderDetailRepository.uiState.collectAsState()
     val watchedUiState by remember {
@@ -185,6 +195,8 @@ fun FolderDetailScreen(
                 modifier = Modifier.weight(1f).then(contentModifier),
                 onCatalogClick = onCatalogClick,
                 onPosterClick = onPosterClick,
+                onContinueWatchingClick = onContinueWatchingClick,
+                onContinueWatchingLongPress = onContinueWatchingLongPress,
             )
             FolderViewMode.FOLLOW_LAYOUT -> RowsContent(
                 uiState = uiState,
@@ -192,6 +204,8 @@ fun FolderDetailScreen(
                 modifier = Modifier.weight(1f).then(contentModifier),
                 onCatalogClick = onCatalogClick,
                 onPosterClick = onPosterClick,
+                onContinueWatchingClick = onContinueWatchingClick,
+                onContinueWatchingLongPress = onContinueWatchingLongPress,
             )
         }
     }
@@ -237,6 +251,8 @@ private fun FolderCoverImage(
         modifier = Modifier
             .fillMaxWidth()
             .clipToBounds()
+            // A neutral placeholder while the cover downloads, instead of a black gap.
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .layout { measurable, constraints ->
                 val full = fullHeightPx.roundToInt()
                 val visible = visibleHeightPx().roundToInt().coerceIn(0, full)
@@ -369,8 +385,27 @@ private fun RowsContent(
     modifier: Modifier = Modifier,
     onCatalogClick: (HomeCatalogSection) -> Unit,
     onPosterClick: (MetaPreview) -> Unit,
+    onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)?,
+    onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)?,
 ) {
-    val sections = remember(uiState) { FolderDetailRepository.getCatalogSectionsForRows() }
+    val allSections = remember(uiState) { FolderDetailRepository.getCatalogSectionsForRows() }
+    // iGuani (as on TV): a "Continue Watching · <service>" row shows Home's own wide cards
+    // (progress bar, time left / Next Up, tap resumes, long-press menu). The addon row only says
+    // which titles belong to this service.
+    val homeContinueWatching by SharedContinueWatching.items.collectAsState()
+    val cwPreferences by ContinueWatchingPreferencesRepository.uiState.collectAsState()
+    val watchProgressSource = WatchProgressRepository.uiState.collectAsState().value.source
+    val continueWatchingBySection = remember(allSections, homeContinueWatching) {
+        allSections.mapNotNull { section ->
+            val catalogId = (section.target as? CatalogTarget.Addon)?.catalogId
+            if (!isServiceContinueWatchingRow(catalogId, section.title)) return@mapNotNull null
+            section.key to homeContinueWatching.forServiceRow(section.items)
+        }.toMap()
+    }
+    // A Continue Watching row with nothing in progress on Home is hidden instead of showing posters.
+    val sections = remember(allSections, continueWatchingBySection) {
+        allSections.filter { section -> continueWatchingBySection[section.key]?.isEmpty() != true }
+    }
 
     if (uiState.isLoading && sections.isEmpty()) {
         LoadingIndicator()
@@ -394,6 +429,20 @@ private fun RowsContent(
             key = { it.lazyKey },
         ) { keyedSection ->
             val section = keyedSection.value
+            val continueWatchingItems = continueWatchingBySection[section.key]
+            if (continueWatchingItems != null) {
+                HomeContinueWatchingSection(
+                    items = continueWatchingItems,
+                    style = cwPreferences.style,
+                    dataSourceKey = watchProgressSource,
+                    useEpisodeThumbnails = cwPreferences.useEpisodeThumbnails,
+                    blurNextUp = cwPreferences.blurNextUp,
+                    title = section.title,
+                    onItemClick = onContinueWatchingClick,
+                    onItemLongPress = onContinueWatchingLongPress,
+                )
+                return@items
+            }
             HomeCatalogRowSection(
                 section = section,
                 entries = section.items.take(18),
