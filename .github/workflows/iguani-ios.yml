@@ -39,7 +39,7 @@ jobs:
   build:
     name: Build unsigned iGuani IPA
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 240
+    timeout-minutes: 180
     env:
       GH_TOKEN: ${{ github.token }}
       # Optimised (Release) app + release Kotlin framework. The release link used to die with
