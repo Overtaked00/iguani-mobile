@@ -14,6 +14,7 @@ internal fun cleanDisplayTitle(raw: String): String {
     var name = original
         .replace(LeadingBracketSiteTag, "")
         .replace(LeadingSitePrefix, "")
+        .replace(LeadingReleaseGroupTag, "")
         .trim()
 
     val hasStrongMarker = StrongReleaseMarker.containsMatchIn(name)
@@ -65,6 +66,9 @@ private fun String.alnumRun(start: Int, step: Int): Int {
 private val DottedWordPair = Regex("""[A-Za-z0-9]{2,}[._][A-Za-z0-9]{2,}""")
 
 private val LeadingBracketSiteTag = Regex("""^\s*\[[^\]]*\.[a-zA-Z]{2,6}[^\]]*\]\s*""")
+
+// Fansub / release-group tags: "[UQW] Black Clover", "[SubsPlease] One Piece - 1100".
+private val LeadingReleaseGroupTag = Regex("""^\s*\[[^\]\s]{1,24}\]\s*(?=\S)""")
 
 private val LeadingSitePrefix = Regex(
     """^\s*(?:https?://)?(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:org|com|net|to|me|io|cc|tv|ws|info|xyz|se|mx|ag|lol|link|club|site|pw|rs|is|ch|nz|in)\s*[-–—:|]+\s*""",

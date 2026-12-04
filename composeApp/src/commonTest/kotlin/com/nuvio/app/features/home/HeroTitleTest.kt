@@ -11,6 +11,7 @@ class HeroTitleTest {
         assertEquals("Jujutsu Kaisen", cleanDisplayTitle("Jujutsu Kaisen S01 1080p Dual Audio"))
         assertEquals("Movie Name", cleanDisplayTitle("Movie.Name.2019.1080p.BluRay.x264"))
         assertEquals("Show Name", cleanDisplayTitle("[TGx.org] Show Name S01 COMPLETE"))
+        assertEquals("Black Clover", cleanDisplayTitle("[UQW] Black Clover S01 1080p Dual Audio"))
     }
 
     @Test
