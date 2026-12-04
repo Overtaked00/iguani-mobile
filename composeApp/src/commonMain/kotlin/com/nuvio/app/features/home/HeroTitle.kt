@@ -14,8 +14,9 @@ internal fun cleanDisplayTitle(raw: String): String {
     var name = original
         .replace(LeadingBracketSiteTag, "")
         .replace(LeadingSitePrefix, "")
-        .replace(LeadingReleaseGroupTag, "")
         .trim()
+    // Only drop a "[Group]" tag when the rest looks like a release name, so "[REC] 2" stays.
+    if (StrongReleaseMarker.containsMatchIn(name)) name = name.replace(LeadingReleaseGroupTag, "").trim()
 
     val hasStrongMarker = StrongReleaseMarker.containsMatchIn(name)
     val dottedWords = !name.contains(' ') &&
