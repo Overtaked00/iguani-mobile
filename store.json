@@ -20,6 +20,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.4-ig13",
+          "buildVersion": "1013",
+          "date": "2026-12-04T02:52:56Z",
+          "localizedDescription": "iGuani build 13 (a8d8b3a).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-13/iguani.ipa",
+          "size": 85322814,
+          "sha256": "ed49d08c06ac4d4fa81d0a08de0f93f7add24f79b49001b97dc7499655115a51",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.4-ig8",
           "buildVersion": "1008",
           "date": "2026-12-03T17:36:46Z",
