@@ -5,6 +5,12 @@ import ComposeApp
 struct iOSApp: App {
     @UIApplicationDelegateAdaptor(OrientationLockAppDelegate.self) private var appDelegate
 
+    init() {
+        #if DEBUG
+        IguaniDebugRoute.prepare()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

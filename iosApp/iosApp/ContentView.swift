@@ -714,6 +714,9 @@ final class AppNavigationCoordinator: ObservableObject {
             isProfileSwitcherPresented = false
             allCoordinators.forEach { $0.popToRoot() }
         }
+        #if DEBUG
+        if ready { applyIguaniDebugRoute() }
+        #endif
     }
 
     func setMainContentMounted(_ mounted: Bool) {
