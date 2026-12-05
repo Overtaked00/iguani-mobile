@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -176,27 +176,28 @@ internal fun SeekThumbnailPreview(
         AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
             val bitmap = image ?: return@AnimatedVisibility
             val shape = RoundedCornerShape(10.dp)
+            // Like the TV's single-frame pane: the time above, the frame (about a fifth of the screen high) below.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .width(240.dp)
-                        .aspectRatio((bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)).coerceIn(1.2f, 2.4f))
-                        .clip(shape)
-                        .background(Color.Black)
-                        .border(2.dp, Color.White.copy(alpha = 0.9f), shape),
-                )
                 Text(
                     text = formatSeekThumbnailTime(lastPosition),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White,
                     modifier = Modifier
-                        .padding(top = 6.dp)
+                        .padding(bottom = 8.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color.Black.copy(alpha = 0.85f))
                         .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .height(144.dp)
+                        .aspectRatio((bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)).coerceIn(1.2f, 2.4f))
+                        .clip(shape)
+                        .background(Color.Black)
+                        .border(2.dp, Color.White.copy(alpha = 0.9f), shape),
                 )
             }
         }
