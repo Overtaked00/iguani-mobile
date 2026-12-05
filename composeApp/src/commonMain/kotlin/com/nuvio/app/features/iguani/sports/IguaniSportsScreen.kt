@@ -274,24 +274,38 @@ private fun WideHero(game: SportsGame, followed: Set<String>, onWatch: () -> Uni
     ) {
         val (label, color) = statusBadge(game)
         Box(Modifier.padding(start = 14.dp, top = 12.dp)) { Badge("$label · ${game.league}", color, fontSize = 10) }
+        // Like the TV: away team, score, home team on the left (full names, big logos); the buttons share
+        // the row on the right, so a narrow window shrinks the gap, never the teams.
         Row(
-            Modifier.fillMaxSize().padding(start = 22.dp, end = 360.dp, top = 22.dp, bottom = 8.dp),
+            Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (game.kind == "team" && game.away != null && game.home != null) {
-                HeroTeam(game.away, 96.dp, 76.dp, 15)
-                HeroScore(game, scoreSize = 46, timeSize = 36, statusWidth = 160.dp)
-                HeroTeam(game.home, 96.dp, 76.dp, 15)
-            } else {
-                EventHeroBody(game, Modifier.weight(1f), posterWidth = 150.dp)
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val roomWidth = maxWidth
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (game.kind == "team" && game.away != null && game.home != null) {
+                        // Teams are measured first (the score is the weighted child); the score shrinks to fit.
+                        val teamWidth = 100.dp
+                        // "88 – 88" in Black is about 3.4 em wide plus 40 dp of padding (kept with a margin).
+                        val scoreRoom = (roomWidth - teamWidth * 2 - 52.dp).value
+                        val scoreSize = (scoreRoom / 3.6f).toInt().coerceIn(20, 46)
+                        HeroTeam(game.away, teamWidth, 72.dp, 15)
+                        HeroScore(
+                            game, scoreSize = scoreSize, timeSize = (scoreSize * 0.78f).toInt(),
+                            statusWidth = 170.dp, modifier = Modifier.weight(1f, fill = false),
+                        )
+                        HeroTeam(game.home, teamWidth, 72.dp, 15)
+                    } else {
+                        EventHeroBody(game, Modifier.weight(1f), posterWidth = 150.dp)
+                    }
+                }
             }
-            Spacer(Modifier.weight(1f))
-        }
-        Row(
-            Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HeroButtons(game, followed, onWatch, onFollow)
+            Row(
+                Modifier.align(Alignment.Bottom).padding(start = 12.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HeroButtons(game, followed, onWatch, onFollow)
+            }
         }
     }
 }
@@ -617,8 +631,8 @@ private fun HeroTeam(t: SportsTeam, width: Dp, logo: Dp, nameSize: Int) {
 }
 
 @Composable
-private fun HeroScore(game: SportsGame, scoreSize: Int, timeSize: Int, statusWidth: Dp) {
-    Column(Modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun HeroScore(game: SportsGame, scoreSize: Int, timeSize: Int, statusWidth: Dp, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (game.isUpcoming) {
             Text(
                 game.startMs?.let { IguaniTime.time(it) } ?: "Later", color = Color.White, fontSize = timeSize.sp,
@@ -626,12 +640,12 @@ private fun HeroScore(game: SportsGame, scoreSize: Int, timeSize: Int, statusWid
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(game.away?.score ?: "0", color = Color.White, fontSize = scoreSize.sp, fontWeight = FontWeight.Black)
+                Text(game.away?.score ?: "0", color = Color.White, fontSize = scoreSize.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
                 Text(
                     "–", color = Color(0xFF9A9EAA), fontSize = (scoreSize - 6).sp, fontWeight = FontWeight.Light,
                     modifier = Modifier.padding(horizontal = 10.dp),
                 )
-                Text(game.home?.score ?: "0", color = Color.White, fontSize = scoreSize.sp, fontWeight = FontWeight.Black)
+                Text(game.home?.score ?: "0", color = Color.White, fontSize = scoreSize.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
             }
         }
         val status = listOfNotNull(
