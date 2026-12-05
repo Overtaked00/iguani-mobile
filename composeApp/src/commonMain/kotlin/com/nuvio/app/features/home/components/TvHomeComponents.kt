@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,7 +67,11 @@ import com.nuvio.app.core.ui.tvFocusOutline
 import com.nuvio.app.features.details.components.ImdbRatingSourceLabel
 import com.nuvio.app.features.details.components.formatOneDecimal
 import com.nuvio.app.features.details.formatRuntimeForDisplay
+import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.home.HomeCatalogSection
+import com.nuvio.app.features.home.HomeHeroMeta
+import com.nuvio.app.features.home.withHeroMeta
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.home.cleanDisplayTitle
@@ -89,7 +93,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 
 /** Backdrop height as a share of the window (TV: backdrop ends ~395 of 720 px). */
-internal const val TvHeroBackdropFraction = 0.55f
+internal const val TvHeroBackdropFraction = 0.5375f
 /** The first row's title sits on the bottom of the backdrop (TV: title 358, posters 390 of 720). */
 internal val TvHeroBackdropOverlap: Dp = 52.dp
 /** TV rows start 48 dp (64 px) right of the rail; the screenshot shows 45 px. */
@@ -122,7 +126,19 @@ internal fun TvHomeHero(
         delay(TV_HERO_ROTATE_MS)
         rotateIndex = (rotateIndex + 1) % items.size
     }
-    val item = focusedItem ?: items.getOrNull(rotateIndex % items.size.coerceAtLeast(1)) ?: return
+    val baseItem = focusedItem ?: items.getOrNull(rotateIndex % items.size.coerceAtLeast(1)) ?: return
+    // TV hero meta comes from the full metadata (runtime, IMDb rating, logo) of the focused title.
+    val heroDetails by produceState<MetaDetails?>(null, baseItem.stableKey()) {
+        value = try {
+            MetaDetailsRepository.fetch(type = baseItem.type, id = baseItem.id)
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            null
+        }
+    }
+    val item = remember(baseItem, heroDetails) {
+        heroDetails?.let { baseItem.withHeroMeta(HomeHeroMeta(details = it)) } ?: baseItem
+    }
     val latestOnClick by rememberUpdatedState(onItemClick)
     val background = TvLook.Background
 
@@ -353,26 +369,28 @@ internal fun TvHomeCatalogRow(
                 .padding(horizontal = sectionPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // TV default (catalogTypeSuffixEnabled = false): just the catalog name, "Popular", and no
+            // chevron; the title itself opens the full catalog.
             Text(
-                text = section.title,
+                text = remember(section.title) { tvRowTitle(section.title) },
                 style = TvRowTitleStyle,
                 color = TvLook.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .then(
+                        if (onViewAllClick != null) {
+                            Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onViewAllClick,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
-            if (onViewAllClick != null) {
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = TvLook.TextTertiary,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onViewAllClick),
-                )
-            }
         }
         Spacer(Modifier.height(10.dp))
         LazyRow(
@@ -479,3 +497,15 @@ internal fun TvPosterCard(
         }
     }
 }
+
+/** "Popular - Movies" -> "Popular" (the TV hides the type suffix by default). */
+internal fun tvRowTitle(title: String): String {
+    val cut = title.lastIndexOf(" - ")
+    if (cut <= 0) return title
+    val suffix = title.substring(cut + 3).trim().lowercase()
+    return if (suffix in TV_TYPE_SUFFIXES) title.substring(0, cut).trimEnd() else title
+}
+
+private val TV_TYPE_SUFFIXES = setOf(
+    "movie", "movies", "series", "show", "shows", "tv", "tv shows", "channel", "channels", "anime", "other", "events",
+)

@@ -16,6 +16,7 @@ import com.nuvio.app.core.ui.NativeProfileSwitcherController
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.TvGlassPalette
+import com.nuvio.app.core.ui.ProvideTvLookDensity
 import com.nuvio.app.core.ui.currentWindowWidth
 import com.nuvio.app.core.ui.isTvLookWidth
 import com.nuvio.app.core.ui.configurePlatformImageLoader
@@ -124,6 +125,6 @@ internal fun AppEnvironment(content: @Composable () -> Unit) {
         customThemeColors = customThemeColors,
         paletteOverride = tvLookPalette,
     ) {
-        content()
+        ProvideTvLookDensity { content() }
     }
 }

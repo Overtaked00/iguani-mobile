@@ -2,6 +2,11 @@ package com.nuvio.app.core.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -91,3 +96,32 @@ internal fun Modifier.tvFocusOutline(
         scaleY = s
     }
     .then(if (focused) Modifier.border(width, TvLook.FocusRing, shape) else Modifier)
+
+/**
+ * The TV draws everything at a fixed share of the screen: a 1280x720 screenshot is 720 units tall
+ * and the first poster row is ~31% of that. A 13" iPad in landscape is 1376 x 1032 pt, so with the
+ * TV sizes in points the posters read ~22% of the height. On wide windows the whole UI is
+ * scaled up until the window is 720 units tall (or 960 units wide, whichever comes first), so
+ * hero, rows, sidebar and text keep the TV's proportions. Never scales down; capped at 1.6x.
+ */
+internal fun tvLookDensityScale(widthDp: Float, heightDp: Float): Float {
+    if (widthDp <= 0f || heightDp <= 0f) return 1f
+    return minOf(heightDp / 720f, widthDp / 960f).coerceIn(1f, 1.6f)
+}
+
+@Composable
+internal fun ProvideTvLookDensity(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val size = LocalWindowInfo.current.containerSize
+    val widthDp = size.width / density.density
+    val heightDp = size.height / density.density
+    val scale = if (isTvLookWidth(widthDp.dp)) tvLookDensityScale(widthDp, heightDp) else 1f
+    if (scale == 1f) {
+        content()
+        return
+    }
+    val scaled = remember(density.density, density.fontScale, scale) {
+        Density(density.density * scale, density.fontScale)
+    }
+    CompositionLocalProvider(LocalDensity provides scaled) { content() }
+}
