@@ -517,7 +517,7 @@ private fun listEntries(model: CalModel): List<ListEntry> = buildList {
     section("Just aired", "Past ${CalendarRepository.JUST_AIRED_DAYS} days", inDays.filter { it.day < today }.sortedByDescending { it.day })
     section("Today", IguaniTime.shortDate(today), inDays.filter { it.day == today })
     section("Tomorrow", IguaniTime.shortDate(today + 1), inDays.filter { it.day == today + 1 })
-    inDays.filter { it.day > today + 1 }.groupBy { it.day }.toSortedMap().forEach { (day, items) ->
+    inDays.filter { it.day > today + 1 }.groupBy { it.day }.entries.sortedBy { it.key }.forEach { (day, items) ->
         section(IguaniTime.longDate(day), null, items)
     }
     section("Later", "Next known date for each show", model.items.filter { it.later })
