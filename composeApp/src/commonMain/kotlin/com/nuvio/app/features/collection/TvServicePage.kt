@@ -58,6 +58,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -555,22 +561,56 @@ private fun RankNumber(text: String, color: Color, modifier: Modifier = Modifier
     }
     val layout = remember(text, style, density) { measurer.measure(text, style) }
     val strokePx = with(density) { TvLook.dp(2.5f).toPx() }
+    // The TV crops the number to its outline; system digits are tabular, so the text box of "1" is as
+    // wide as "8". Find the drawn ink once (draw into a small bitmap, scan its columns) and crop to it.
+    val ink = remember(layout) { inkColumns(layout) }
     // Lining digits are ~0.72 em tall in the system font; the box keeps just that band.
     val digitsHeightPx = with(density) { (fontSize * 0.72f).sp.toPx() } + strokePx * 2
     val baseline = layout.firstBaseline
     Canvas(
         modifier = modifier.size(
-            width = with(density) { (layout.size.width + strokePx * 2).toDp() },
+            width = with(density) { (ink.second - ink.first + strokePx * 2).toDp() },
             height = with(density) { digitsHeightPx.toDp() },
         ),
     ) {
         drawText(
             textLayoutResult = layout,
             color = color,
-            topLeft = Offset(strokePx, digitsHeightPx - strokePx - baseline),
+            topLeft = Offset(strokePx - ink.first, digitsHeightPx - strokePx - baseline),
             drawStyle = Stroke(width = strokePx, join = androidx.compose.ui.graphics.StrokeJoin.Round),
         )
     }
+}
+
+/** Left and right x (px) of the pixels [layout] actually paints; the full text box if nothing is found. */
+private fun inkColumns(layout: TextLayoutResult): Pair<Float, Float> {
+    val width = layout.size.width
+    val height = layout.size.height
+    if (width <= 0 || height <= 0) return 0f to width.toFloat()
+    val bitmap = ImageBitmap(width, height)
+    CanvasDrawScope().draw(
+        density = Density(1f),
+        layoutDirection = LayoutDirection.Ltr,
+        canvas = androidx.compose.ui.graphics.Canvas(bitmap),
+        size = Size(width.toFloat(), height.toFloat()),
+    ) {
+        drawText(textLayoutResult = layout, color = Color.White)
+    }
+    val pixels = IntArray(width * height)
+    bitmap.readPixels(pixels)
+    var left = -1
+    var right = -1
+    for (x in 0 until width) {
+        var painted = false
+        for (y in 0 until height) {
+            if ((pixels[y * width + x] ushr 24) > 24) { painted = true; break }
+        }
+        if (painted) {
+            if (left < 0) left = x
+            right = x + 1
+        }
+    }
+    return if (left < 0) 0f to width.toFloat() else left.toFloat() to right.toFloat()
 }
 
 @Composable
