@@ -132,7 +132,9 @@ fun SearchScreen(
     val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable {
+        mutableStateOf(com.nuvio.app.features.player.IguaniDebugLaunch.searchQuery.orEmpty())
+    }
     var tvShowDiscover by rememberSaveable { mutableStateOf(false) }
     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var observedOfflineState by remember { mutableStateOf(false) }
@@ -196,6 +198,7 @@ fun SearchScreen(
         if (normalizedQuery.isBlank()) return@ScreenActivityEffect
         if (lastRequestedQuery != normalizedQuery) return@ScreenActivityEffect
         if (uiState.isLoading || uiState.sections.isEmpty()) return@ScreenActivityEffect
+        if (com.nuvio.app.features.player.IguaniDebugLaunch.searchQuery != null) return@ScreenActivityEffect
         SearchHistoryRepository.recordSearch(normalizedQuery)
     }
 

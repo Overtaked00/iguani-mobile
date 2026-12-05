@@ -23,4 +23,7 @@ object IguaniDebugLaunch {
 
     /** Debug route "player@<ms>": hold a seek-bar drag at this position so the thumbnail can be captured. */
     var scrubPreviewMs: Long? = null
+
+    /** Debug route "search:<query>": Search opens with this query typed (nothing is saved to history). */
+    var searchQuery: String? = null
 }

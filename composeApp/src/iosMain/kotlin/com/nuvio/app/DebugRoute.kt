@@ -51,6 +51,9 @@ fun debugRouteSpec(): String? {
         com.nuvio.app.features.player.IguaniDebugLaunch.scrubPreviewMs =
             raw.substringAfterLast('@', "").toLongOrNull()
     }
+    if (raw.startsWith("search:", ignoreCase = true)) {
+        com.nuvio.app.features.player.IguaniDebugLaunch.searchQuery = raw.substringAfter(':').trim().takeIf { it.isNotEmpty() }
+    }
     return raw.substringBeforeLast('@')
 }
 
