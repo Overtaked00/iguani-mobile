@@ -150,6 +150,7 @@ internal fun TvHomeHero(
         ) {
             Crossfade(
                 targetState = item.banner ?: item.poster,
+                modifier = Modifier.fillMaxSize(),
                 animationSpec = tween(350),
                 label = "tv_hero_backdrop",
             ) { url ->

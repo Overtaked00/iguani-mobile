@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.clip
 import com.nuvio.app.core.ui.isTvLookWidth
+import com.nuvio.app.core.ui.LocalTvSidebarActive
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -393,7 +394,7 @@ fun SettingsScreen(
                 if (maxWidth >= 768.dp) {
                     TabletSettingsScreen(
                         page = page,
-                        tvLook = isTvLookWidth(maxWidth),
+                        tvLook = LocalTvSidebarActive.current || isTvLookWidth(maxWidth),
                         scrollToTopRequests = scrollToTopRequests,
                         onPageChange = ::openPage,
                         onNavigateBack = ::navigateBack,

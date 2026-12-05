@@ -41,6 +41,8 @@ import com.nuvio.app.core.ui.FloatingNavigationItem
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.rememberNuvioNavBarScrollState
 import com.nuvio.app.core.ui.TvSeasonalEffects
+import com.nuvio.app.core.ui.TvLook
+import com.nuvio.app.core.ui.LocalTvSidebarActive
 import com.nuvio.app.core.ui.nuvioConsumePointerEvents
 import com.nuvio.app.features.iguani.calendar.IguaniCalendarScreen
 import com.nuvio.app.features.iguani.livetv.IguaniLiveTvScreen
@@ -123,7 +125,7 @@ internal fun MainTabsDestination(
         // iGuani: wide windows (iPad, Mac via PlayCover) use the Android TV app's left sidebar
         // instead of the floating top tab bar. It adds the TV's Live TV / Sports / Calendar pages,
         // shown over the tab host (they are not AppScreenTabs, so the native tab plumbing is untouched).
-        val useTvSidebar = showTabletTopBar
+        val useTvSidebar = showTabletTopBar && maxWidth >= TvLook.MinWidth
         var iguaniPageName by rememberSaveable { mutableStateOf<String?>(null) }
         val iguaniPage = if (useTvSidebar) {
             iguaniPageName?.let { name -> IguaniPage.entries.firstOrNull { it.name == name } }
@@ -306,6 +308,7 @@ internal fun MainTabsDestination(
                     CompositionLocalProvider(
                         LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (!showTabletTopBar && !useNavigationRail && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
                         LocalNuvioNavBarScrollState provides navBarScrollState,
+                        LocalTvSidebarActive provides useTvSidebar,
                     ) {
                         AppTabHost(
                             selectedTab = selectedTab,

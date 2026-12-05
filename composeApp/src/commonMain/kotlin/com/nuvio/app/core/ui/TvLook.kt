@@ -2,6 +2,7 @@ package com.nuvio.app.core.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -63,6 +64,12 @@ internal val TvGlassPalette = ThemeColorPalette(
 )
 
 internal fun isTvLookWidth(width: Dp): Boolean = width >= TvLook.MinWidth
+
+/**
+ * True inside the main tabs while the TV sidebar is shown (window >= [TvLook.MinWidth]). Tab
+ * screens read this rather than their own width, which is the window minus the 96 pt rail.
+ */
+internal val LocalTvSidebarActive = compositionLocalOf { false }
 
 /** True when this window should use the TV look. */
 @Composable

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import com.nuvio.app.core.ui.isTvLookWidth
+import com.nuvio.app.core.ui.LocalTvSidebarActive
 import com.nuvio.app.features.home.components.TvHeroBackdropFraction
 import com.nuvio.app.features.home.components.TvHeroBackdropOverlap
 import com.nuvio.app.features.home.components.TvHomeCatalogRow
@@ -969,7 +970,7 @@ fun HomeScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         // iGuani: wide windows (Mac, iPad landscape) get the Android TV app's Home: TV hero over a
         // full-bleed backdrop and TV poster rows. The hero follows the hovered poster like the TV's focus.
-        val tvLook = isTvLookWidth(maxWidth)
+        val tvLook = LocalTvSidebarActive.current || isTvLookWidth(maxWidth)
         val homeSectionPadding = if (tvLook) {
             TvHomeSectionPadding
         } else {
