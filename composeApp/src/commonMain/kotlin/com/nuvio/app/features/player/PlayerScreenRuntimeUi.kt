@@ -309,12 +309,27 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
 
-        RenderPlayerControls(
-            displayedPositionMs = displayedPositionMs,
-            isEpisode = isEpisode,
-            folded = fold != null,
-            modifier = panelModifier,
-        )
+        // Debug route "player@<ms>" (Debug builds only): keep the controls up so the held drag shows.
+        if (IguaniDebugLaunch.scrubPreviewMs != null) {
+            LaunchedEffect(Unit) {
+                repeat(120) {
+                    kotlinx.coroutines.delay(500)
+                    if (playbackSnapshot.durationMs > 0L) controlsVisible = true
+                }
+            }
+        }
+        // iGuani: seek thumbnails read the stream the player plays (own connection, same headers).
+        val seekThumbnailSource = remember(playerSurfaceSourceUrl, activeSourceHeaders) {
+            playerSurfaceSourceUrl?.let { SeekThumbnailSource(url = it, headers = activeSourceHeaders) }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(LocalSeekThumbnailSource provides seekThumbnailSource) {
+            RenderPlayerControls(
+                displayedPositionMs = displayedPositionMs,
+                isEpisode = isEpisode,
+                folded = fold != null,
+                modifier = panelModifier,
+            )
+        }
         Box(modifier = videoModifier) {
             RenderPlaybackOverlays(
                 runtime = runtime,

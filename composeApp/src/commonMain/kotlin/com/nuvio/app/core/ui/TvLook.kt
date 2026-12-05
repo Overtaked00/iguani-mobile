@@ -109,6 +109,24 @@ internal fun tvLookDensityScale(widthDp: Float, heightDp: Float): Float {
     return minOf(heightDp / 720f, widthDp / 960f).coerceIn(1f, 1.6f)
 }
 
+/**
+ * The platform's own density (1 dp = 1 pt on iOS), before [ProvideTvLookDensity] scaled it.
+ * Native views (UIKit interop: the MPV player surface) are laid out in real points, so any
+ * px <-> pt conversion for them must use this, never the scaled [LocalDensity].
+ */
+internal val LocalUnscaledDensity = compositionLocalOf<Density?> { null }
+
+/** Lays [content] out at the platform's real density (no TV-look scaling): the video player. */
+@Composable
+internal fun WithoutTvLookDensity(content: @Composable () -> Unit) {
+    val base = LocalUnscaledDensity.current
+    if (base == null || base == LocalDensity.current) {
+        content()
+        return
+    }
+    CompositionLocalProvider(LocalDensity provides base) { content() }
+}
+
 @Composable
 internal fun ProvideTvLookDensity(content: @Composable () -> Unit) {
     val density = LocalDensity.current
@@ -117,11 +135,14 @@ internal fun ProvideTvLookDensity(content: @Composable () -> Unit) {
     val heightDp = size.height / density.density
     val scale = if (isTvLookWidth(widthDp.dp)) tvLookDensityScale(widthDp, heightDp) else 1f
     if (scale == 1f) {
-        content()
+        CompositionLocalProvider(LocalUnscaledDensity provides density) { content() }
         return
     }
     val scaled = remember(density.density, density.fontScale, scale) {
         Density(density.density * scale, density.fontScale)
     }
-    CompositionLocalProvider(LocalDensity provides scaled) { content() }
+    CompositionLocalProvider(
+        LocalUnscaledDensity provides density,
+        LocalDensity provides scaled,
+    ) { content() }
 }

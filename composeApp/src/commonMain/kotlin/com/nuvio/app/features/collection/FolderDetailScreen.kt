@@ -101,6 +101,26 @@ fun FolderDetailScreen(
         WatchedRepository.uiState
     }.collectAsState()
     val folder = uiState.folder
+    // Add-ons that finish loading after the page opened fill their (empty) rows then.
+    LaunchedEffect(Unit) {
+        com.nuvio.app.features.addons.AddonRepository.uiState
+            .map { state -> state.addons.map { it.manifestUrl to (it.manifest != null) } }
+            .distinctUntilChanged()
+            .collect { FolderDetailRepository.retryUnresolvedAddonTabs() }
+    }
+    // iGuani: wide windows (iPad landscape, Mac) get the TV's streaming-service page.
+    if (com.nuvio.app.core.ui.rememberTvLook() && folder != null && uiState.viewMode != FolderViewMode.TABBED_GRID) {
+        TvServicePage(
+            uiState = uiState,
+            watchedKeys = watchedUiState.watchedKeys,
+            onBack = onBack,
+            onCatalogClick = onCatalogClick,
+            onPosterClick = onPosterClick,
+            onContinueWatchingClick = onContinueWatchingClick,
+            onContinueWatchingLongPress = onContinueWatchingLongPress,
+        )
+        return
+    }
     val useNativeNavigation = LocalUseNativeNavigation.current
     val coverImageUrl = folder?.coverImageUrl?.takeIf { it.isNotBlank() }
     val density = LocalDensity.current

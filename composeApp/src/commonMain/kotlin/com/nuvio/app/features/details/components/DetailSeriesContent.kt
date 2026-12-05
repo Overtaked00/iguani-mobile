@@ -93,6 +93,10 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.graphics.graphicsLayer
 
 private val log = Logger.withTag("SeriesContent")
 
@@ -367,6 +371,10 @@ private fun SeriesSeasonSelector(
     onLongPress: ((Int) -> Unit)?,
 ) {
     if (seasons.size <= 1) return
+    if (com.nuvio.app.core.ui.rememberTvLook()) {
+        TvSeasonTabs(seasons, currentSeason, horizontalScrollPadding, onSelect, onLongPress)
+        return
+    }
 
     var seasonViewMode by remember {
         mutableStateOf(SeasonViewModeStorage.load() ?: SeasonViewMode.Posters)
@@ -1534,4 +1542,82 @@ private fun formatEpisodeRating(rating: Double): String {
     val whole = roundedTenths / 10
     val tenth = (roundedTenths % 10).absoluteValue
     return "$whole.$tenth"
+}
+
+
+/**
+ * iGuani TV look (nuvio-arc EpisodesSection SeasonTabs + PanelEyebrow): an "Episodes" eyebrow over a
+ * thin rule, then text season tabs: pills, the selected one filled, the rest white at 8 %.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun TvSeasonTabs(
+    seasons: List<Int>,
+    currentSeason: Int,
+    horizontalScrollPadding: Dp,
+    onSelect: (Int) -> Unit,
+    onLongPress: ((Int) -> Unit)?,
+) {
+    val tv = com.nuvio.app.core.ui.TvLook
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(Res.string.settings_meta_episodes),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = (12f * tv.Scale).sp),
+            letterSpacing = (1.2f * tv.Scale).sp,
+            color = Color.White.copy(alpha = 0.55f),
+            modifier = Modifier.padding(start = tv.dp(10f), bottom = tv.dp(10f)),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(tv.dp(1f))
+                .background(Color.White.copy(alpha = 0.12f)),
+        )
+        val listState = rememberLazyListState(
+            initialFirstVisibleItemIndex = seasons.indexOf(currentSeason).coerceAtLeast(0),
+        )
+        LazyRow(
+            state = listState,
+            modifier = Modifier
+                .nuvioHorizontalScrollBleed(horizontalScrollPadding)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = horizontalScrollPadding,
+                end = horizontalScrollPadding,
+                top = tv.dp(24f),
+                bottom = tv.dp(24f),
+            ),
+            horizontalArrangement = Arrangement.spacedBy(tv.dp(12f)),
+        ) {
+            items(seasons, key = { it }) { season ->
+                val selected = season == currentSeason
+                val interaction = remember { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                val shape = RoundedCornerShape(tv.dp(20f))
+                Text(
+                    text = if (season == 0) {
+                        stringResource(Res.string.episodes_specials)
+                    } else {
+                        stringResource(Res.string.episodes_season, season)
+                    },
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = (16f * tv.Scale).sp),
+                    fontWeight = FontWeight.Medium,
+                    color = if (selected || hovered) Color(0xFF111114) else Color(0xFFE8E8EC),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .graphicsLayer { val k = if (hovered) 1.04f else 1f; scaleX = k; scaleY = k }
+                        .clip(shape)
+                        .background(if (selected || hovered) Color.White else Color.White.copy(alpha = 0.08f))
+                        .hoverable(interaction)
+                        .combinedClickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = { onSelect(season) },
+                            onLongClick = onLongPress?.let { { it(season) } },
+                        )
+                        .padding(vertical = tv.dp(10f), horizontal = tv.dp(20f)),
+                )
+            }
+        }
+    }
 }

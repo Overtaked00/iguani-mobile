@@ -318,6 +318,48 @@ object FolderDetailRepository {
         _uiState.value = _uiState.value.copy(selectedTabIndex = index)
     }
 
+    /**
+     * Add-on sources whose add-on was not loaded yet when the folder opened (e.g. a service page
+     * opened right after launch, before the Continue Watching / Top 10 add-ons' manifests arrived)
+     * end up empty with "add-on not found". Call when the add-on list changes: those tabs are
+     * resolved again and loaded; the others are left as they are.
+     */
+    fun retryUnresolvedAddonTabs() {
+        val state = _uiState.value
+        val folder = state.folder ?: return
+        if (folder.id != activeFolderId) return
+        val showCatalogType = activeShowCatalogType ?: return
+        val addons = AddonRepository.uiState.value.addons
+        state.tabs.forEachIndexed { index, tab ->
+            val source = tab.source ?: return@forEachIndexed
+            if (tab.isAllTab || source.isTmdb || source.isTrakt || tab.manifestUrl != null || tab.isLoading) {
+                return@forEachIndexed
+            }
+            val catalogSource = source.addonCatalogSource() ?: return@forEachIndexed
+            val resolved = addons.findCollectionCatalog(catalogSource) ?: return@forEachIndexed
+            val typeLabel = localizedMediaTypeLabel(catalogSource.type)
+            updateTab(index) {
+                it.copy(
+                    label = folderCatalogTabLabel(
+                        catalogName = resolved.catalog.name ?: catalogSource.catalogId,
+                        typeLabel = typeLabel,
+                        genre = catalogSource.genre,
+                        showCatalogType = showCatalogType,
+                        withType = { name, type ->
+                            runBlocking { getString(Res.string.home_catalog_default_title, name, type) }
+                        },
+                        folderTitle = folder.title,
+                    ),
+                    manifestUrl = resolved.addon.manifestUrl,
+                    supportsPagination = resolved.catalog.supportsPagination(),
+                    error = null,
+                    isLoading = true,
+                )
+            }
+            loadTabPage(index, reset = true)
+        }
+    }
+
     fun clear() {
         rememberCurrentFolder()
         loadJobs.values.forEach { it.cancel() }

@@ -15,6 +15,7 @@ private enum NuvioComposeHost {
     static let registerPlayerBridge: Void = {
         NuvioPlayerRegistration.register()
         AudioSyncNativeRegistration.register()
+        SeekThumbnailNativeRegistration.register()
         PlayerCastRegistration.register()
     }()
 
@@ -987,12 +988,24 @@ private struct DetailDestinationView: View {
         wrapper.route is DetailRoute || wrapper.route is StreamRoute
     }
 
+    /// iGuani: on wide windows (iPad landscape, Mac) a folder is the TV's streaming-service page, which
+    /// draws its own back button and logo full-bleed, so the native bar is hidden.
+    private var isTvServicePage: Bool {
+        guard wrapper.route is FolderDetailRoute else { return false }
+        let width = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }?
+            .bounds.width ?? 0
+        return width >= 840
+    }
+
     private var respectsNativeNavigationSafeArea: Bool {
-        wrapper.route is FolderDetailRoute
+        wrapper.route is FolderDetailRoute && !isTvServicePage
     }
 
     private var hidesNativeNavigationBar: Bool {
-        wrapper.route.hidesNavigationBar
+        wrapper.route.hidesNavigationBar || isTvServicePage
     }
 
     private var showsReadabilityFade: Bool {
