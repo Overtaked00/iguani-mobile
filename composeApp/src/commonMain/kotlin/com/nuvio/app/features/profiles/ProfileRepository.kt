@@ -125,8 +125,19 @@ object ProfileRepository {
 
     suspend fun pullProfiles() {
         if (AuthRepository.state.value.isAnonymous) {
-            if (!_state.value.isLoaded) {
-                _state.value = _state.value.copy(isLoaded = true)
+            // iGuani: like the TV app's guest mode, a guest gets one local "Profile 1" so the
+            // profile gate goes straight to Home instead of an empty "Who's watching?" screen.
+            if (!_state.value.isLoaded || _state.value.profiles.isEmpty()) {
+                val guest = NuvioProfile(
+                    userId = (AuthRepository.state.value as? AuthState.Authenticated)?.userId.orEmpty(),
+                    profileIndex = 1,
+                    name = "Profile 1",
+                )
+                _state.value = _state.value.copy(
+                    profiles = listOf(guest),
+                    activeProfile = guest,
+                    isLoaded = true,
+                )
             }
             return
         }

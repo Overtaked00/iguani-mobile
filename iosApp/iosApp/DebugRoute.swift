@@ -11,6 +11,7 @@ enum IguaniDebugRoute {
     /// Before the app gate: skip the sign-in screen like "Continue Without Account".
     static func prepare() {
         DebugRouteKt.debugRoutePrepare()
+        DebugRouteKt.debugRouteSeedAddons()
     }
 
     /// IGUANI_DEBUG_ORIENTATION=landscape|portrait (environment or launch argument): rotate the window scene

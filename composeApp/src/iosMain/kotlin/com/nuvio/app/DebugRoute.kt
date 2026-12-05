@@ -1,5 +1,7 @@
 package com.nuvio.app
 
+import kotlinx.coroutines.launch
+
 import com.nuvio.app.core.auth.AuthStorage
 import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.navigation.AppRoute
@@ -41,10 +43,34 @@ fun debugRouteSpec(): String? {
 /** Call before the app gate starts: skips the sign-in screen the way "Continue Without Account" does. */
 @OptIn(ExperimentalUuidApi::class)
 fun debugRoutePrepare() {
-    debugRouteSpec() ?: return
+    val spec = debugRouteSpec() ?: return
+    DebugIguaniPage.initial = when (spec.lowercase()) {
+        "livetv" -> "LiveTv"
+        "sports" -> "Sports"
+        "calendar" -> "Calendar"
+        else -> null
+    }
     if (AuthStorage.loadAnonymousUserId() != null) return
     if (AuthStorage.loadFlag("had_account_session")) return
     AuthStorage.saveAnonymousUserId(Uuid.random().toString())
+}
+
+/**
+ * Debug-only: a fresh guest has no add-ons, so Home would be empty. Install the same public catalog
+ * add-ons a new TV guest sees (Cinemeta + iGuani Sports Live) a few seconds after launch.
+ */
+@OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+fun debugRouteSeedAddons() {
+    debugRouteSpec() ?: return
+    kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+        kotlinx.coroutines.delay(2500)
+        listOf(
+            "https://v3-cinemeta.strem.io/manifest.json",
+            "https://nuvio-sports.nuvio-cw.workers.dev/manifest.json",
+        ).forEach { url ->
+            runCatching { com.nuvio.app.features.addons.AddonRepository.addAddon(url) }
+        }
+    }
 }
 
 /** Kotlin tab name (Home/Search/Library/Settings) the spec lives in, or null when no spec is set. */

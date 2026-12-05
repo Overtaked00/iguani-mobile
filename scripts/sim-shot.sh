@@ -149,7 +149,7 @@ done
 width="$(sips -g pixelWidth "${scratch}/shot.png" | awk '/pixelWidth/ {print $2}')"
 height="$(sips -g pixelHeight "${scratch}/shot.png" | awk '/pixelHeight/ {print $2}')"
 if [[ "${orientation}" == landscape* && "${height}" -gt "${width}" ]]; then
-    sips -r 270 "${scratch}/shot.png" >/dev/null
+    sips -r 90 "${scratch}/shot.png" >/dev/null
 fi
 mv "${scratch}/shot.png" "${out}"
 log "Saved ${out}"

@@ -126,7 +126,7 @@ internal fun MainTabsDestination(
         // instead of the floating top tab bar. It adds the TV's Live TV / Sports / Calendar pages,
         // shown over the tab host (they are not AppScreenTabs, so the native tab plumbing is untouched).
         val useTvSidebar = showTabletTopBar && maxWidth >= TvLook.MinWidth
-        var iguaniPageName by rememberSaveable { mutableStateOf<String?>(null) }
+        var iguaniPageName by rememberSaveable { mutableStateOf<String?>(DebugIguaniPage.initial) }
         val iguaniPage = if (useTvSidebar) {
             iguaniPageName?.let { name -> IguaniPage.entries.firstOrNull { it.name == name } }
         } else {
@@ -415,6 +415,9 @@ internal fun MainTabsDestination(
 
 /** iGuani: TV pages without a native tab, reachable from the wide-window sidebar. */
 internal enum class IguaniPage { LiveTv, Sports, Calendar }
+
+/** Debug builds only (set by the iOS debug route): which iGuani page to open at launch. */
+object DebugIguaniPage { var initial: String? = null }
 
 /**
  * Phone in landscape: the window is wider than tall and too short for a bottom bar.
