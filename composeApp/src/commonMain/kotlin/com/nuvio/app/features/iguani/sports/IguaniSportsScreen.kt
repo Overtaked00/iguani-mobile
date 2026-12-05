@@ -288,7 +288,9 @@ private fun WideHero(game: SportsGame, followed: Set<String>, onWatch: () -> Uni
                         val teamWidth = 100.dp
                         // "88 – 88" in Black is about 3.4 em wide plus 40 dp of padding (kept with a margin).
                         val scoreRoom = (roomWidth - teamWidth * 2 - 52.dp).value
-                        val scoreSize = (scoreRoom / 3.6f).toInt().coerceIn(20, 46)
+                        val scoreChars = (game.away?.score.orEmpty().length + game.home?.score.orEmpty().length).coerceAtLeast(2)
+                        // 3-digit scores (NBA "100 – 86") need more room per digit than "0 – 0".
+                        val scoreSize = (scoreRoom / (1.6f + scoreChars * 0.62f)).toInt().coerceIn(18, 46)
                         HeroTeam(game.away, teamWidth, 72.dp, 15)
                         HeroScore(
                             game, scoreSize = scoreSize, timeSize = (scoreSize * 0.78f).toInt(),
@@ -578,7 +580,7 @@ private fun GameCard(
                             } else {
                                 val score = "${game.away.score ?: "0"} – ${game.home.score ?: "0"}"
                                 Text(
-                                    score, color = Color.White, fontSize = if (score.length > 7) 15.sp else 19.sp,
+                                    score, color = Color.White, fontSize = when { score.length >= 9 -> 12.sp; score.length >= 8 -> 14.sp; else -> 19.sp },
                                     fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
                                 )
                             }
@@ -639,13 +641,21 @@ private fun HeroScore(game: SportsGame, scoreSize: Int, timeSize: Int, statusWid
                 fontWeight = FontWeight.Black, maxLines = 1,
             )
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(game.away?.score ?: "0", color = Color.White, fontSize = scoreSize.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                Text(
-                    "–", color = Color(0xFF9A9EAA), fontSize = (scoreSize - 6).sp, fontWeight = FontWeight.Light,
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                )
-                Text(game.home?.score ?: "0", color = Color.White, fontSize = scoreSize.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+            BoxWithConstraints(contentAlignment = Alignment.Center) {
+                val away = game.away?.score ?: "0"
+                val home = game.home?.score ?: "0"
+                // Shrink to the room we really have: a Black digit is ~0.66 em, the dash + gaps ~0.5 em + 20 dp.
+                val chars = away.length + home.length
+                val fit = ((maxWidth.value - 24f) / (chars * 0.66f + 0.5f)).toInt()
+                val size = minOf(scoreSize, fit).coerceAtLeast(14)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(away, color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                    Text(
+                        "–", color = Color(0xFF9A9EAA), fontSize = (size - 6).coerceAtLeast(10).sp, fontWeight = FontWeight.Light,
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    )
+                    Text(home, color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                }
             }
         }
         val status = listOfNotNull(
