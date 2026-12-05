@@ -20,6 +20,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.4-ig17",
+          "buildVersion": "1017",
+          "date": "2026-12-05T02:26:21Z",
+          "localizedDescription": "iGuani build 17 (430d906).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-17/iguani.ipa",
+          "size": 90547806,
+          "sha256": "8a373183fdd6feb2767e7b8541dcda84748dc56de4c215a9f7658d3bf33225a8",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.4-ig15",
           "buildVersion": "1015",
           "date": "2026-12-05T00:02:21Z",
@@ -63,7 +73,7 @@
       "appPermissions": {
         "entitlements": [],
         "privacy": {
-          "NSLocalNetworkUsageDescription": "iGuani connects to media servers on your local network."
+          "NSLocalNetworkUsageDescription": "iGuani connects to media servers on your local network and finds Chromecast and AirPlay TVs to play on."
         }
       }
     }
