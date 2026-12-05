@@ -40,6 +40,30 @@ import com.nuvio.app.core.ui.FloatingNavigationBar
 import com.nuvio.app.core.ui.FloatingNavigationItem
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.rememberNuvioNavBarScrollState
+import com.nuvio.app.core.ui.TvSeasonalEffects
+import com.nuvio.app.core.ui.TvLook
+import com.nuvio.app.core.ui.LocalTvSidebarActive
+import com.nuvio.app.core.ui.nuvioConsumePointerEvents
+import com.nuvio.app.features.iguani.calendar.IguaniCalendarScreen
+import com.nuvio.app.features.iguani.livetv.IguaniLiveTvScreen
+import com.nuvio.app.features.iguani.sports.IguaniSportsScreen
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import nuvio.composeapp.generated.resources.compose_settings_page_root
+import nuvio.composeapp.generated.resources.sidebar_settings
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileSwitcherTab
 import com.nuvio.app.features.settings.NavBarStyle
@@ -98,6 +122,79 @@ internal fun MainTabsDestination(
         }
         val useNativeBottomTabs = nativeBottomTabsAvailable && !useNavigationRail
         val showTabletTopBar = isTabletLayout && !useNavigationRail
+        // iGuani: wide windows (iPad, Mac via PlayCover) use the Android TV app's left sidebar
+        // instead of the floating top tab bar. It adds the TV's Live TV / Sports / Calendar pages,
+        // shown over the tab host (they are not AppScreenTabs, so the native tab plumbing is untouched).
+        val useTvSidebar = showTabletTopBar && maxWidth >= TvLook.MinWidth
+        var iguaniPageName by rememberSaveable { mutableStateOf<String?>(null) }
+        val iguaniPage = if (useTvSidebar) {
+            iguaniPageName?.let { name -> IguaniPage.entries.firstOrNull { it.name == name } }
+        } else {
+            null
+        }
+        var tvSidebarExpanded by remember { mutableStateOf(false) }
+        PlatformBackHandler(enabled = rootRouteActive && useTvSidebar && (tvSidebarExpanded || iguaniPage != null)) {
+            if (tvSidebarExpanded) tvSidebarExpanded = false else iguaniPageName = null
+        }
+        val selectRootTab: (AppScreenTab) -> Unit = { tab ->
+            iguaniPageName = null
+            onTabSelected(tab)
+        }
+        val tvSidebarEntries = if (useTvSidebar) {
+            listOf(
+                TvSidebarEntry(
+                    key = "home",
+                    label = stringResource(Res.string.compose_nav_home),
+                    selected = iguaniPage == null && selectedTab == AppScreenTab.Home,
+                    onClick = { selectRootTab(AppScreenTab.Home) },
+                    icon = Icons.Filled.Home,
+                ),
+                TvSidebarEntry(
+                    key = "search",
+                    label = stringResource(Res.string.compose_nav_search),
+                    selected = iguaniPage == null && selectedTab == AppScreenTab.Search,
+                    onClick = { selectRootTab(AppScreenTab.Search) },
+                    drawable = Res.drawable.sidebar_search,
+                ),
+                TvSidebarEntry(
+                    key = "live_tv",
+                    label = "Live TV",
+                    selected = iguaniPage == IguaniPage.LiveTv,
+                    onClick = { iguaniPageName = IguaniPage.LiveTv.name },
+                    icon = Icons.Filled.LiveTv,
+                ),
+                TvSidebarEntry(
+                    key = "sports",
+                    label = "Sports",
+                    selected = iguaniPage == IguaniPage.Sports,
+                    onClick = { iguaniPageName = IguaniPage.Sports.name },
+                    icon = Icons.Filled.EmojiEvents,
+                ),
+                TvSidebarEntry(
+                    key = "library",
+                    label = stringResource(Res.string.compose_nav_library),
+                    selected = iguaniPage == null && selectedTab == AppScreenTab.Library,
+                    onClick = { selectRootTab(AppScreenTab.Library) },
+                    drawable = Res.drawable.sidebar_library,
+                ),
+                TvSidebarEntry(
+                    key = "calendar",
+                    label = "Calendar",
+                    selected = iguaniPage == IguaniPage.Calendar,
+                    onClick = { iguaniPageName = IguaniPage.Calendar.name },
+                    icon = Icons.Filled.CalendarMonth,
+                ),
+                TvSidebarEntry(
+                    key = "settings",
+                    label = stringResource(Res.string.compose_settings_page_root),
+                    selected = iguaniPage == null && selectedTab == AppScreenTab.Settings,
+                    onClick = { selectRootTab(AppScreenTab.Settings) },
+                    drawable = Res.drawable.sidebar_settings,
+                ),
+            )
+        } else {
+            emptyList()
+        }
         val tabsRouteActive = rootRouteActive
         val navBarScrollState = rememberNuvioNavBarScrollState()
         val navBarHazeState = rememberHazeState()
@@ -181,9 +278,19 @@ internal fun MainTabsDestination(
                 }
             },
         ) { innerPadding ->
+          Box(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useNavigationRail) {
                     NuvioNavigationRail(items = floatingNavigationItems)
+                }
+                if (useTvSidebar) {
+                    // The TV rail is plain page background; the sidebar itself is drawn on top below.
+                    Spacer(
+                        modifier = Modifier
+                            .width(TvSidebarRailWidth)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.background),
+                    )
                 }
                 Box(
                     modifier = Modifier
@@ -201,6 +308,7 @@ internal fun MainTabsDestination(
                     CompositionLocalProvider(
                         LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (!showTabletTopBar && !useNavigationRail && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
                         LocalNuvioNavBarScrollState provides navBarScrollState,
+                        LocalTvSidebarActive provides useTvSidebar,
                     ) {
                         AppTabHost(
                             selectedTab = selectedTab,
@@ -215,7 +323,23 @@ internal fun MainTabsDestination(
                         )
                     }
 
-                    if (showTabletTopBar && !useNativeBottomTabs) {
+                    if (iguaniPage != null) {
+                        // Opaque, and it takes every touch so the tab underneath never reacts.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                                .nuvioConsumePointerEvents(),
+                        ) {
+                            when (iguaniPage) {
+                                IguaniPage.LiveTv -> IguaniLiveTvScreen(modifier = Modifier.fillMaxSize())
+                                IguaniPage.Sports -> IguaniSportsScreen(modifier = Modifier.fillMaxSize())
+                                IguaniPage.Calendar -> IguaniCalendarScreen(modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+
+                    if (showTabletTopBar && !useTvSidebar && !useNativeBottomTabs) {
                         val tabletNavBarScrollState = remember { NuvioNavBarScrollState().apply { collapse() } }
                         FloatingNavigationBar(
                             modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 416.dp),
@@ -247,9 +371,50 @@ internal fun MainTabsDestination(
                     }
                 }
             }
+
+            if (useTvSidebar) {
+                val tvSidebarProgress by animateFloatAsState(
+                    targetValue = if (tvSidebarExpanded) 1f else 0f,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "tv_sidebar_scrim",
+                )
+                if (tvSidebarExpanded || tvSidebarProgress > 0.01f) {
+                    // TV ModalNavigationDrawer scrim: the page dims to half while the drawer is open.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = tvSidebarProgress }
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .pointerInput(Unit) {
+                                detectTapGestures { tvSidebarExpanded = false }
+                            },
+                    )
+                }
+                TvSidebar(
+                    entries = tvSidebarEntries,
+                    expanded = tvSidebarExpanded,
+                    onExpandedChange = { tvSidebarExpanded = it },
+                    onProfileClick = onAddProfileRequested,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
+                // Seasonal snow / fireworks over Home, like the TV (Auto by date, on by default).
+                if (selectedTab == AppScreenTab.Home && iguaniPage == null) {
+                    TvSeasonalEffects(
+                        ready = initialHomeReady,
+                        active = rootRouteActive,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = 1f - tvSidebarProgress },
+                    )
+                }
+            }
+          }
         }
     }
 }
+
+/** iGuani: TV pages without a native tab, reachable from the wide-window sidebar. */
+internal enum class IguaniPage { LiveTv, Sports, Calendar }
 
 /**
  * Phone in landscape: the window is wider than tall and too short for a bottom bar.

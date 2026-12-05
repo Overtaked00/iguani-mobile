@@ -125,6 +125,9 @@ import com.nuvio.app.features.details.components.SeasonWatchedActionSheet
 import com.nuvio.app.features.details.components.TabletArtworkBackdropAlignment
 import com.nuvio.app.features.details.components.TabletDetailBackdrop
 import com.nuvio.app.features.details.components.TabletDetailHero
+import com.nuvio.app.features.details.components.TvDetailBackdrop
+import com.nuvio.app.features.details.components.TvDetailHero
+import com.nuvio.app.core.ui.isTvLookWidth
 import com.nuvio.app.features.details.components.TrailerPlayerPopup
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -1046,6 +1049,10 @@ fun MetaDetailsScreen(
                     val useTabletLayout = minOf(maxWidth, maxHeight) >= 600.dp
                     val screenHeight = maxHeight
                     val isTablet = useTabletLayout || maxWidth >= 720.dp
+                    // iGuani: Mac / iPad landscape get the Android TV details hero (TvDetailHero.kt).
+                    val tvDetailLayout = useTabletLayout && isTvLookWidth(maxWidth)
+                    val tvTrailerClick: (() -> Unit)? = (heroTrailerCandidate ?: meta.trailers.firstOrNull())
+                        ?.let { trailer -> { resolveTrailer(trailer) } }
                     val contentHorizontalPadding = if (isTablet) 32.dp else 18.dp
                     val contentMaxWidth = detailTabletContentMaxWidth(maxWidth, isTablet)
                     val backdropUrl = meta.background ?: meta.poster
@@ -1131,7 +1138,21 @@ fun MetaDetailsScreen(
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().detailsContentReveal(metaScreenSettingsUiState.posterTransitionEnabled)) {
-                            if (useTabletLayout) {
+                            if (tvDetailLayout) {
+                                TvDetailBackdrop(
+                                    meta = meta,
+                                    scrollOffsetPx = detailScrollOffsetPx,
+                                    heroHeightPx = { heroHeightPx.intValue },
+                                    heroTrailerSourceUrl = heroTrailerSourceUrl,
+                                    heroTrailerSourceAudioUrl = heroTrailerSourceAudioUrl,
+                                    heroTrailerReady = heroTrailerReady,
+                                    heroTrailerPlayWhenReady = heroTrailerPlayWhenReady,
+                                    heroTrailerMuted = heroTrailerMuted,
+                                    onBackdropLoaded = onBackdropLoaded,
+                                    onHeroTrailerReady = onHeroTrailerReady,
+                                    onHeroTrailerFinished = onHeroTrailerFinished,
+                                )
+                            } else if (useTabletLayout) {
                                 TabletDetailBackdrop(
                                     meta = meta,
                                     cinematic = cinematicBackground,
@@ -1170,7 +1191,32 @@ fun MetaDetailsScreen(
                                         .zIndex(1f),
                                 ) {
                                     item(key = "detail-hero") {
-                                        if (useTabletLayout) {
+                                        if (tvDetailLayout) {
+                                            TvDetailHero(
+                                                meta = meta,
+                                                heroHeight = screenHeight,
+                                                showOverview = isSectionEnabled(MetaScreenSectionKey.OVERVIEW),
+                                                showImdbRating = metaScreenSettingsUiState.showOverallRatings && !mdbListSettings.isActive,
+                                                showActions = isSectionEnabled(MetaScreenSectionKey.ACTIONS),
+                                                playLabel = playButtonLabel,
+                                                playEnabled = isPrimaryPlayEnabled,
+                                                isSaved = isSaved,
+                                                isWatched = isWatched,
+                                                shuffleEnabled = shuffleSettings.enabled,
+                                                onPlayClick = onPrimaryPlayClick,
+                                                onPlayLongClick = if (showManualPlayOption) onPrimaryPlayLongClick else null,
+                                                onSaveClick = toggleSaved,
+                                                onSaveLongClick = openLibraryListPicker,
+                                                onWatchedClick = toggleWatched,
+                                                onTrailerClick = tvTrailerClick,
+                                                onShuffleClick = onShuffleClick,
+                                                heroTrailerSourceUrl = heroTrailerSourceUrl,
+                                                heroTrailerReady = heroTrailerReady,
+                                                heroTrailerMuted = heroTrailerMuted,
+                                                onHeroTrailerMuteToggle = HeroTrailerAudioState::toggleMuted,
+                                                onHeightChanged = { heroHeightPx.intValue = it },
+                                            )
+                                        } else if (useTabletLayout) {
                                             TabletDetailHero(
                                                 meta = meta,
                                                 showOverview = isSectionEnabled(MetaScreenSectionKey.OVERVIEW),

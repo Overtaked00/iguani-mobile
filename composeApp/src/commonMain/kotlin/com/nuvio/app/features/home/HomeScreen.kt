@@ -5,6 +5,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import com.nuvio.app.core.ui.isTvLookWidth
+import com.nuvio.app.core.ui.LocalTvSidebarActive
+import com.nuvio.app.features.home.components.TvHeroBackdropFraction
+import com.nuvio.app.features.home.components.TvHeroBackdropOverlap
+import com.nuvio.app.features.home.components.TvHomeCatalogRow
+import com.nuvio.app.features.home.components.TvHomeHero
+import com.nuvio.app.features.home.components.TvHomeSectionPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -958,7 +968,16 @@ fun HomeScreen(
     )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val homeSectionPadding = homeSectionHorizontalPaddingForWidth(maxWidth.value)
+        // iGuani: wide windows (Mac, iPad landscape) get the Android TV app's Home: TV hero over a
+        // full-bleed backdrop and TV poster rows. The hero follows the hovered poster like the TV's focus.
+        val tvLook = LocalTvSidebarActive.current || isTvLookWidth(maxWidth)
+        val homeSectionPadding = if (tvLook) {
+            TvHomeSectionPadding
+        } else {
+            homeSectionHorizontalPaddingForWidth(maxWidth.value)
+        }
+        var tvFocusedItem by remember { mutableStateOf<MetaPreview?>(null) }
+        val tvHeroHeight = (maxHeight * TvHeroBackdropFraction - TvHeroBackdropOverlap).coerceAtLeast(300.dp)
         val posterCardStyle = rememberPosterCardStyleUiState()
         val continueWatchingLayout = rememberContinueWatchingLayout(maxWidth.value, posterCardStyle)
         val nativeBottomNavigationOverlayHeight =
@@ -1007,7 +1026,20 @@ fun HomeScreen(
             if (showHeroSlot) {
                 item(key = "home_hero", contentType = "hero") {
                     val homeHeroState = rememberHomeHeroState(homeUiState.heroItems)
-                    Crossfade(
+                    if (tvLook) {
+                        if (homeHeroState.items.isNotEmpty() || tvFocusedItem != null) {
+                            TvHomeHero(
+                                items = homeHeroState.items,
+                                focusedItem = tvFocusedItem,
+                                height = tvHeroHeight,
+                                horizontalPadding = homeSectionPadding,
+                                showImdbRating = homeHeroState.showImdbRating,
+                                onItemClick = onPosterClick,
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.fillMaxWidth().height(tvHeroHeight))
+                        }
+                    } else Crossfade(
                         targetState = showHeroSkeleton,
                         modifier = Modifier.nuvioHorizontalScrollBleed(LocalVerticalBarPadding.current),
                         animationSpec = tween(320),
@@ -1193,7 +1225,24 @@ fun HomeScreen(
                             val section = sectionsMap[settingsItem.key]
                             if (section != null && section.items.isNotEmpty()) {
                                 item(key = keyedSettingsItem.lazyKey, contentType = "catalog") {
-                                    HomeCatalogRowSection(
+                                    if (tvLook) {
+                                        TvHomeCatalogRow(
+                                            section = section,
+                                            entries = section.items.take(HOME_CATALOG_PREVIEW_LIMIT),
+                                            sectionPadding = homeSectionPadding,
+                                            watchedKeys = watchedUiState.watchedKeys,
+                                            fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                            onViewAllClick = if (section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)) {
+                                                onCatalogClick?.let { { it(section) } }
+                                            } else {
+                                                null
+                                            },
+                                            onPosterClick = onPosterClick,
+                                            onPosterLongClick = onPosterLongClick,
+                                            onPosterHovered = { tvFocusedItem = it },
+                                            modifier = Modifier.padding(bottom = 12.dp),
+                                        )
+                                    } else HomeCatalogRowSection(
                                         section = section,
                                         entries = section.items.take(HOME_CATALOG_PREVIEW_LIMIT),
                                         modifier = Modifier.padding(bottom = 12.dp),
