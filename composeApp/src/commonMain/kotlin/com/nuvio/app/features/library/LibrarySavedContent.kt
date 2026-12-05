@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.i18n.localizedMediaTypeLabel
 import com.nuvio.app.core.poster.withCustomPosterUrl
@@ -187,6 +188,7 @@ internal fun LazyListScope.libraryVerticalContent(
     posterPattern: String,
     onPosterClick: ((LibraryItem) -> Unit)?,
     onPosterLongClick: ((LibraryItem, LibrarySection) -> Unit)?,
+    horizontalPadding: Dp = 16.dp,
 ) {
     items(
         items = projection.entries.chunked(columns),
@@ -206,7 +208,7 @@ internal fun LazyListScope.libraryVerticalContent(
             items = resolvedItems,
             columns = columns,
             modifier = libraryContentTransitionModifier()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = horizontalPadding),
             watchedKeys = watchedKeys,
             fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
             onPosterClick = onPosterClick?.let { callback ->
