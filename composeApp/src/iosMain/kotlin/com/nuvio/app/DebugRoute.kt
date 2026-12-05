@@ -37,7 +37,10 @@ fun debugRouteSpec(): String? {
     if (!kotlin.native.Platform.isDebugBinary) return null
     val fromEnvironment = NSProcessInfo.processInfo.environment[DEBUG_ROUTE_KEY] as? String
     val fromArguments = NSUserDefaults.standardUserDefaults.stringForKey(DEBUG_ROUTE_KEY)
-    return (fromEnvironment ?: fromArguments)?.trim()?.takeIf { it.isNotEmpty() }
+    val raw = (fromEnvironment ?: fromArguments)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    // "<spec>@<px>": scroll the details page down by px once it has loaded.
+    DebugIguaniPage.detailsScrollPx = raw.substringAfterLast('@', "").toIntOrNull() ?: 0
+    return raw.substringBeforeLast('@')
 }
 
 /** Call before the app gate starts: skips the sign-in screen the way "Continue Without Account" does. */
@@ -50,6 +53,7 @@ fun debugRoutePrepare() {
         "calendar" -> "Calendar"
         else -> null
     }
+    DebugIguaniPage.sidebarExpanded = spec.lowercase() == "sidebar"
     if (AuthStorage.loadAnonymousUserId() != null) return
     if (AuthStorage.loadFlag("had_account_session")) return
     AuthStorage.saveAnonymousUserId(Uuid.random().toString())
@@ -62,6 +66,8 @@ fun debugRoutePrepare() {
 @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
 fun debugRouteSeedAddons() {
     debugRouteSpec() ?: return
+    // Never touch a real account's add-ons: only seed the local guest.
+    if (AuthStorage.loadAnonymousUserId() == null || AuthStorage.loadFlag("had_account_session")) return
     kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Main) {
         kotlinx.coroutines.delay(2500)
         listOf(

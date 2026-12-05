@@ -147,7 +147,7 @@ fun IguaniCalendarScreen(modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().background(CalColors.Background)) {
         val wide = maxWidth >= WIDE_BREAKPOINT
         val density = LocalDensity.current
-        val scale = if (wide) (maxWidth / TV_CONTENT_WIDTH).coerceIn(1f, 1.6f) else 1f
+        val scale = if (wide) (maxWidth / (TV_CONTENT_WIDTH * 0.75f)).coerceIn(1f, 1.6f) else 1f
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
             Column(
                 Modifier.fillMaxSize()

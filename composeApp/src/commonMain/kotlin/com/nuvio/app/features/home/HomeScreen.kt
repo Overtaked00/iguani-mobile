@@ -1030,7 +1030,9 @@ fun HomeScreen(
                         if (homeHeroState.items.isNotEmpty() || tvFocusedItem != null) {
                             TvHomeHero(
                                 items = homeHeroState.items,
-                                focusedItem = tvFocusedItem,
+                                // TV: the hero shows the focused poster, which starts on the first row's first title.
+                                focusedItem = tvFocusedItem ?: homeUiState.sections
+                                    .firstOrNull { it.items.isNotEmpty() }?.items?.firstOrNull(),
                                 height = tvHeroHeight,
                                 horizontalPadding = homeSectionPadding,
                                 showImdbRating = homeHeroState.showImdbRating,

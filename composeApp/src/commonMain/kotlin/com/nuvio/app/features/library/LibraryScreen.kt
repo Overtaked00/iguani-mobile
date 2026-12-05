@@ -1,5 +1,6 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.core.ui.LocalTvSidebarActive
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -149,6 +150,9 @@ fun LibraryScreen(
         ServerRepository.uiState
     }.collectAsStateWithLifecycle()
     val hasServers = serversUiState.connections.any { it.enabled }
+    // iGuani: wide windows show the TV Library (always a filtered grid, never shelves).
+    val tvLook = LocalTvSidebarActive.current
+    val layoutMode = if (tvLook) LibraryLayoutMode.VERTICAL else displaySettings.layoutMode
     var sourceModeName by rememberSaveable { mutableStateOf(LibraryViewMode.Saved.name) }
     val sourceMode = remember(sourceModeName, hasServers) {
         runCatching { LibraryViewMode.valueOf(sourceModeName) }.getOrDefault(LibraryViewMode.Saved)
@@ -181,14 +185,14 @@ fun LibraryScreen(
         sourceMode = uiState.sourceMode,
     )
     val orderListKeys = if (sourceMode != LibraryViewMode.Saved) emptyList() else {
-        if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) uiState.sections.map { it.type }
+        if (layoutMode == LibraryLayoutMode.HORIZONTAL) uiState.sections.map { it.type }
         else listOfNotNull(uiState.sections.firstOrNull { it.type == displaySettings.selectedSectionKey }?.type
             ?: uiState.sections.firstOrNull()?.type)
     }
     val providerOrders = rememberLibraryProviderOrders(uiState.sourceMode, orderListKeys, effectiveSortOption)
     val visibleSortOption = if (providerOrders.failed) LibrarySortOption.DEFAULT else effectiveSortOption
     val sortedSections = remember(uiState.sections, displaySettings, uiState.sourceMode, sourceMode, providerOrders) {
-        if (sourceMode == LibraryViewMode.Saved && displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
+        if (sourceMode == LibraryViewMode.Saved && layoutMode == LibraryLayoutMode.HORIZONTAL) {
             sortLibrarySections(
                 sections = uiState.sections,
                 selected = visibleSortOption,
@@ -211,7 +215,7 @@ fun LibraryScreen(
         sourceMode,
         providerOrders,
     ) {
-        if (sourceMode == LibraryViewMode.Saved && displaySettings.layoutMode == LibraryLayoutMode.VERTICAL) {
+        if (sourceMode == LibraryViewMode.Saved && layoutMode == LibraryLayoutMode.VERTICAL) {
             buildLibraryVerticalProjection(
                 sections = uiState.sections,
                 sourceMode = uiState.sourceMode,
@@ -296,7 +300,7 @@ fun LibraryScreen(
     val disintegration = remember { LibraryDisintegrationHolder() }
     val librarySectionsDisplay = if (
         sourceMode == LibraryViewMode.Saved &&
-        displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL &&
+        layoutMode == LibraryLayoutMode.HORIZONTAL &&
         uiState.isLoaded &&
         sortedSections.isNotEmpty()
     ) {
@@ -319,7 +323,36 @@ fun LibraryScreen(
             horizontalPadding = 0.dp,
             listState = listState,
         ) {
-            stickyHeader {
+            if (tvLook) item(key = "tv-library-header") {
+                val modes = buildList {
+                    add(LibraryViewMode.Saved)
+                    add(LibraryViewMode.Cloud)
+                    if (hasServers) add(LibraryViewMode.Servers)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 40.dp, end = 64.dp, top = 0.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    TvLibraryHeader(
+                        title = stringResource(Res.string.library_title),
+                        sourceLabel = uiState.sourceMode.name,
+                    )
+                    TvLibraryChips(
+                        labels = modes.map { mode ->
+                            when (mode) {
+                                LibraryViewMode.Saved -> "Saved"
+                                LibraryViewMode.Cloud -> "Cloud"
+                                LibraryViewMode.Servers -> "Servers"
+                            }
+                        },
+                        selectedIndex = modes.indexOf(sourceMode),
+                        onSelected = { index -> sourceModeName = modes[index].name },
+                        modifier = Modifier.padding(start = 0.dp),
+                    )
+                }
+            } else stickyHeader {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -351,7 +384,7 @@ fun LibraryScreen(
                             actions = {
                                 if (sourceMode == LibraryViewMode.Saved) {
                                     LibraryListManagementButton()
-                                    val targetLayout = if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
+                                    val targetLayout = if (layoutMode == LibraryLayoutMode.HORIZONTAL) {
                                         LibraryLayoutMode.VERTICAL
                                     } else {
                                         LibraryLayoutMode.HORIZONTAL
@@ -443,9 +476,65 @@ fun LibraryScreen(
                     onRetry = { serverShelvesRequest++ },
                 )
             } else {
-                when {
+                if (tvLook) {
+                    item(key = "tv-library-filters:${uiState.sourceMode}:$effectiveSortOption") {
+                        val sortOptions = availableLibrarySortOptions(uiState.sourceMode)
+                        val typeOptions = listOf(TvFieldOption("", "All")) +
+                            verticalProjection.availableTypes.map { TvFieldOption(it, tvLibraryTypeLabel(it)) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 40.dp, end = 64.dp, top = 2.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(13.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                TvLibraryField(
+                                    caption = "Type",
+                                    value = tvLibraryTypeLabel(verticalProjection.selectedType),
+                                    options = typeOptions,
+                                    selectedKey = verticalProjection.selectedType.orEmpty(),
+                                    onSelected = { LibraryDisplaySettingsRepository.setSelectedType(it.key.ifBlank { null }) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TvLibraryField(
+                                    caption = "Sort",
+                                    value = tvLibrarySortLabel(effectiveSortOption),
+                                    options = sortOptions.map { TvFieldOption(it.name, tvLibrarySortLabel(it)) },
+                                    selectedKey = effectiveSortOption.name,
+                                    onSelected = { option ->
+                                        LibrarySortOption.entries.firstOrNull { it.name == option.key }
+                                            ?.let(LibraryDisplaySettingsRepository::setSortOption)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            TvLibraryField(
+                                caption = "Watched",
+                                value = tvLibraryWatchedLabel(libraryWatchedFilter),
+                                options = LibraryWatchedFilter.entries.map { TvFieldOption(it.name, tvLibraryWatchedLabel(it)) },
+                                selectedKey = libraryWatchedFilter.name,
+                                onSelected = { libraryWatchedFilterName = it.key },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    if (verticalProjection.entries.isEmpty()) {
+                        item(key = "tv-library-empty") { TvLibraryEmptyState() }
+                    } else {
+                        libraryVerticalContent(
+                            projection = verticalProjection,
+                            columns = gridColumns,
+                            watchedKeys = watchedUiState.watchedKeys,
+                            fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                            posterPattern = effectivePosterPattern,
+                            onPosterClick = onPosterClick,
+                            onPosterLongClick = onPosterLongClick,
+                            horizontalPadding = 40.dp,
+                        )
+                    }
+                } else when {
                     !uiState.isLoaded || (uiState.isLoading && uiState.sections.isEmpty()) -> {
-                        if (displaySettings.layoutMode == LibraryLayoutMode.VERTICAL) {
+                        if (layoutMode == LibraryLayoutMode.VERTICAL) {
                             libraryVerticalSkeletonItems(gridColumns)
                         } else {
                             items(3) {
@@ -504,10 +593,10 @@ fun LibraryScreen(
                     else -> {
                         item(
                             key = "library-saved-controls:${uiState.sourceMode}:" +
-                                "${displaySettings.layoutMode}:$effectiveSortOption",
+                                "${layoutMode}:$effectiveSortOption",
                         ) {
                             LibrarySavedControls(
-                                layoutMode = displaySettings.layoutMode,
+                                layoutMode = layoutMode,
                                 sourceMode = uiState.sourceMode,
                                 sortOption = effectiveSortOption,
                                 verticalProjection = verticalProjection,
@@ -522,7 +611,7 @@ fun LibraryScreen(
                                     .padding(horizontal = 16.dp),
                             )
                         }
-                        when (displaySettings.layoutMode) {
+                        when (layoutMode) {
                             LibraryLayoutMode.HORIZONTAL -> librarySections(
                                 displaySections = librarySectionsDisplay,
                                 watchedKeys = watchedUiState.watchedKeys,

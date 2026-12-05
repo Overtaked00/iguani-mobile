@@ -1,5 +1,7 @@
 package com.nuvio.app
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -331,10 +333,24 @@ internal fun MainTabsDestination(
                                 .background(MaterialTheme.colorScheme.background)
                                 .nuvioConsumePointerEvents(),
                         ) {
-                            when (iguaniPage) {
-                                IguaniPage.LiveTv -> IguaniLiveTvScreen(modifier = Modifier.fillMaxSize())
-                                IguaniPage.Sports -> IguaniSportsScreen(modifier = Modifier.fillMaxSize())
-                                IguaniPage.Calendar -> IguaniCalendarScreen(modifier = Modifier.fillMaxSize())
+                            // Live TV is ported from the TV in TV dp; the rest of the wide UI is in TV
+                            // screenshot px. Scale it up like Sports / Calendar scale themselves (to 85% of
+                            // the TV's 885 dp content width) and keep its wide layout.
+                            BoxWithConstraints(Modifier.fillMaxSize()) {
+                                val baseDensity = LocalDensity.current
+                                val liveScale = if (useTvSidebar) (maxWidth / (885.dp * 0.85f)).coerceIn(1f, 1.6f) else 1f
+                                val pageDensity = remember(baseDensity, liveScale) {
+                                    Density(baseDensity.density * liveScale, baseDensity.fontScale)
+                                }
+                                CompositionLocalProvider(LocalTvSidebarActive provides useTvSidebar) {
+                                    when (iguaniPage) {
+                                        IguaniPage.LiveTv -> CompositionLocalProvider(LocalDensity provides pageDensity) {
+                                            IguaniLiveTvScreen(modifier = Modifier.fillMaxSize())
+                                        }
+                                        IguaniPage.Sports -> IguaniSportsScreen(modifier = Modifier.fillMaxSize())
+                                        IguaniPage.Calendar -> IguaniCalendarScreen(modifier = Modifier.fillMaxSize())
+                                    }
+                                }
                             }
                         }
                     }
@@ -374,11 +390,11 @@ internal fun MainTabsDestination(
 
             if (useTvSidebar) {
                 val tvSidebarProgress by animateFloatAsState(
-                    targetValue = if (tvSidebarExpanded) 1f else 0f,
+                    targetValue = if (tvSidebarExpanded || DebugIguaniPage.sidebarExpanded) 1f else 0f,
                     animationSpec = tween(durationMillis = 220),
                     label = "tv_sidebar_scrim",
                 )
-                if (tvSidebarExpanded || tvSidebarProgress > 0.01f) {
+                if (tvSidebarExpanded || DebugIguaniPage.sidebarExpanded || tvSidebarProgress > 0.01f) {
                     // TV ModalNavigationDrawer scrim: the page dims to half while the drawer is open.
                     Box(
                         modifier = Modifier
@@ -417,7 +433,13 @@ internal fun MainTabsDestination(
 internal enum class IguaniPage { LiveTv, Sports, Calendar }
 
 /** Debug builds only (set by the iOS debug route): which iGuani page to open at launch. */
-object DebugIguaniPage { var initial: String? = null }
+object DebugIguaniPage {
+    var initial: String? = null
+    /** Debug screenshot route "sidebar": hold the TV sidebar open. */
+    var sidebarExpanded: Boolean = false
+    /** Debug screenshot route "details:...@<px>": scroll the details page this far. */
+    var detailsScrollPx: Int = 0
+}
 
 /**
  * Phone in landscape: the window is wider than tall and too short for a bottom bar.

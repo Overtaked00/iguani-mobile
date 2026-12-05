@@ -101,7 +101,7 @@ private val LabelStart: Dp = TvLook.dp(54f)
 /** TV: the page group is centred, then pushed 44 dp down to clear the profile row. */
 private val GroupOffsetY: Dp = TvLook.dp(44f)
 /** TV: Spacer(30.dp) above the profile row; avatar 34 dp at an 18 dp inset, name from 60 dp. */
-private val ProfileTop: Dp = TvLook.dp(30f)
+private val ProfileTop: Dp = TvLook.dp(42f)
 private val ProfileAvatar: Dp = TvLook.dp(34f)
 private val ProfileInset: Dp = TvLook.dp(18f)
 private val ProfileLabelStart: Dp = TvLook.dp(60f)
@@ -120,7 +120,7 @@ internal fun TvSidebar(
     modifier: Modifier = Modifier,
 ) {
     val progress by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0f,
+        targetValue = if (expanded || DebugIguaniPage.sidebarExpanded) 1f else 0f,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "tv_sidebar_progress",
     )
@@ -233,7 +233,7 @@ private fun TvSidebarRow(
             }
             .clip(shape)
             .background(TvLook.FocusBackground.copy(alpha = TvLook.FocusBackground.alpha * pillAlpha), shape)
-            .background(Color.White.copy(alpha = 0.06f * pillAlpha), shape)
+            .background(Color.White.copy(alpha = 0.035f * pillAlpha), shape)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,

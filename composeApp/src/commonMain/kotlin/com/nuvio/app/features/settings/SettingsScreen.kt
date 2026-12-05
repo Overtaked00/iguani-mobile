@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -919,6 +920,18 @@ private fun TabletSettingsScreen(
             selectedCategory = page.category.name
         }
     }
+    // iGuani TV look: the TV's flat settings menu. Root shows the selected entry's page (Account
+    // first, like the TV); Search and Profiles are drawn on Root.
+    var tvMenuName by rememberSaveable { mutableStateOf(TvSettingsCategory.Account.name) }
+    val tvMenu = TvSettingsCategory.entries.firstOrNull { it.name == tvMenuName } ?: TvSettingsCategory.Account
+    LaunchedEffect(tvLook, page, tvMenuName) {
+        if (!tvLook) return@LaunchedEffect
+        if (page == SettingsPage.Root) {
+            tvMenu.page?.takeIf { it.isEnabledByPolicy() }?.let(onPageChange)
+        } else {
+            TvSettingsCategory.forPage(page)?.let { if (it.name != tvMenuName) tvMenuName = it.name }
+        }
+    }
 
     fun openInlinePage(page: SettingsPage) {
         selectedCategory = page.category.name
@@ -940,25 +953,30 @@ private fun TabletSettingsScreen(
         },
     ) {
         if (tvLook) {
-            Column(
+            val menuEntries = remember { TvSettingsCategory.entries.filter { it.page?.isEnabledByPolicy() != false } }
+            LazyColumn(
                 modifier = Modifier
                     .width(TvSettingsLook.CategoryColumnWidth)
-                    .fillMaxHeight()
-                    .padding(start = 26.dp, end = 4.dp, top = 28.dp, bottom = 28.dp),
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(start = 26.dp, end = 4.dp, top = 28.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                SettingsCategory.entries.forEach { category ->
-                    TvSettingsCategoryPill(
-                        label = stringResource(category.labelRes),
-                        icon = category.icon,
-                        selected = category == activeCategory,
-                        onClick = {
-                            selectedCategory = category.name
-                            if (page != SettingsPage.Root) {
-                                onPageChange(SettingsPage.Root)
-                            }
-                        },
-                    )
+                menuEntries.forEachIndexed { index, entry ->
+                    if (index > 0 && menuEntries[index - 1].group != entry.group) {
+                        item(key = "divider_${entry.name}") { TvSettingsMenuDivider() }
+                    }
+                    item(key = entry.name) {
+                        TvSettingsCategoryPill(
+                            label = entry.label,
+                            icon = entry.icon,
+                            selected = entry == tvMenu,
+                            onClick = {
+                                tvMenuName = entry.name
+                                val target = entry.page ?: SettingsPage.Root
+                                if (page != target) onPageChange(target)
+                            },
+                        )
+                    }
                 }
             }
         } else Surface(
@@ -1066,7 +1084,17 @@ private fun TabletSettingsScreen(
                 ),
                 scrollThresholdPadding = PaddingValues(top = topOffset, bottom = bottomOverlayPadding),
             ) {
-                if (showInternalHeader) {
+                if (showInternalHeader && tvLook) {
+                    item {
+                        val atEntry = page == SettingsPage.Root || page == tvMenu.page
+                        TvSettingsPaneHeader(
+                            title = if (atEntry) tvMenu.title else stringResource(page.titleRes),
+                            subtitle = if (atEntry) tvMenu.subtitle else null,
+                            showBack = !atEntry && page.previousPage() != null,
+                            onBack = onNavigateBack,
+                        )
+                    }
+                } else if (showInternalHeader) {
                     item {
                         val previousPage = page.previousPage()
                         TabletPageHeader(
@@ -1085,7 +1113,12 @@ private fun TabletSettingsScreen(
                     }
                 }
                 when (page) {
-                    SettingsPage.Root -> {
+                    SettingsPage.Root -> if (tvLook && tvMenu == TvSettingsCategory.Profiles) {
+                        tvProfilesContent(
+                            onSwitchProfileClick = onSwitchProfile,
+                            onWatchPartyClick = watchPartyRowClick,
+                        )
+                    } else {
                         settingsSearchRootContent(
                             query = settingsSearchQuery,
                             entries = {
@@ -1101,12 +1134,12 @@ private fun TabletSettingsScreen(
                                 )
                             },
                             isTablet = true,
-                            showSearchField = rootSearchVisible,
+                            showSearchField = rootSearchVisible || tvLook,
                             animateSearchField = rootSearchRevealAnimating,
                             onQueryChange = { settingsSearchQuery = it },
                             onTargetClick = { openSearchTarget(it) },
                         )
-                        if (settingsSearchQuery.isBlank()) {
+                        if (settingsSearchQuery.isBlank() && !tvLook) {
                             settingsRootContent(
                                 isTablet = true,
                                 onPageClick = ::openInlinePage,
