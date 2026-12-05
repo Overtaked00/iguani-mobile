@@ -1,5 +1,7 @@
 package com.nuvio.app.features.search
 
+import com.nuvio.app.features.home.components.TvHomeCatalogRow
+import com.nuvio.app.core.ui.LocalTvSidebarActive
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -131,6 +133,7 @@ fun SearchScreen(
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
+    var tvShowDiscover by rememberSaveable { mutableStateOf(false) }
     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var observedOfflineState by remember { mutableStateOf(false) }
     val discoverInFocus by remember(query, listState) {
@@ -245,12 +248,40 @@ fun SearchScreen(
             else -> stringResource(Res.string.compose_nav_search)
         }
 
+        // iGuani: wide windows get the TV Search: Discover + voice buttons beside a wide field,
+        // "Start Searching" until 2 characters, Discover behind the compass.
+        val tvLook = LocalTvSidebarActive.current
+        val tvQueryTooShort = query.trim().length < 2
         NuvioScreen(
             horizontalPadding = 0.dp,
             listState = listState,
             modifier = Modifier.fillMaxSize(),
         ) {
-        stickyHeader {
+        if (tvLook) stickyHeader {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .nuvioConsumePointerEvents()
+                    .padding(start = 40.dp, end = 65.dp, top = 0.dp, bottom = 16.dp),
+            ) {
+                TvSearchTopBar(
+                    query = query,
+                    onQueryChange = {
+                        query = it
+                        if (it.isNotBlank()) tvShowDiscover = false
+                    },
+                    discoverSelected = tvShowDiscover,
+                    onDiscoverClick = {
+                        tvShowDiscover = !tvShowDiscover
+                        if (tvShowDiscover) query = ""
+                    },
+                    onMicClick = { focusRequester.requestFocus() },
+                    focusRequester = focusRequester,
+                    onFocusChanged = { isSearchFocused = it },
+                )
+            }
+        } else stickyHeader {
             Box(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
@@ -296,8 +327,10 @@ fun SearchScreen(
             }
         }
 
-        if (query.isBlank()) {
-            if (isSearchFocused && recentSearches.isNotEmpty()) {
+        if (tvLook && !tvShowDiscover && tvQueryTooShort) {
+            item(key = "tv_search_empty") { TvSearchEmptyState() }
+        } else if (query.isBlank()) {
+            if (isSearchFocused && recentSearches.isNotEmpty() && !tvLook) {
                 item(key = "recent_searches") {
                     SearchRecentSection(
                         recentSearches = recentSearches,
@@ -381,7 +414,20 @@ fun SearchScreen(
                             key = { section -> section.lazyKey },
                         ) { keyedSection ->
                             val section = keyedSection.value
-                            HomeCatalogRowSection(
+                            if (tvLook) {
+                                TvHomeCatalogRow(
+                                    section = section,
+                                    entries = section.items,
+                                    sectionPadding = 40.dp,
+                                    watchedKeys = watchedUiState.watchedKeys,
+                                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                    onViewAllClick = null,
+                                    onPosterClick = onPosterClick,
+                                    onPosterLongClick = onPosterLongClick,
+                                    onPosterHovered = {},
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                )
+                            } else HomeCatalogRowSection(
                                 section = section,
                                 modifier = Modifier.padding(bottom = 12.dp),
                                 watchedKeys = watchedUiState.watchedKeys,
