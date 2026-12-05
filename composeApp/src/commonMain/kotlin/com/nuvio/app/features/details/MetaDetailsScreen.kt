@@ -1011,8 +1011,15 @@ fun MetaDetailsScreen(
                 LaunchedEffect(listState) {
                     val debugScroll = com.nuvio.app.DebugIguaniPage.detailsScrollPx
                     if (debugScroll > 0) {
-                        kotlinx.coroutines.delay(5_000)
-                        listState.scrollBy(debugScroll.toFloat())
+                        kotlinx.coroutines.delay(4_000)
+                        repeat(20) {
+                            if (listState.layoutInfo.totalItemsCount > 3) return@repeat
+                            kotlinx.coroutines.delay(500)
+                        }
+                        kotlinx.coroutines.delay(1_500)
+                        val consumed = listState.scrollBy(debugScroll.toFloat())
+                        println("IGUANI_DEBUG_ROUTE: details scroll consumed=$consumed items=${listState.layoutInfo.totalItemsCount}")
+                        if (consumed < 1f && listState.layoutInfo.totalItemsCount > 1) listState.scrollToItem(1, debugScroll / 2)
                     }
                 }
                 val heroStretchState = rememberHeroStretchState(listState)
