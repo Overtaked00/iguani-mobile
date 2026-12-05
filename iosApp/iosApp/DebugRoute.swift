@@ -47,7 +47,7 @@ extension AppNavigationCoordinator {
         IguaniDebugRoute.applyOrientation()
         let tab = NuvioAppTab.from(kotlinName: tabName) ?? .home
         selectedTab = tab
-        guard let spec = DebugRouteKt.debugRouteSpec(), spec.contains(":") || spec.lowercased() == "downloads" else {
+        guard let spec = DebugRouteKt.debugRouteSpec(), spec.contains(":") || ["downloads", "player"].contains(spec.lowercased()) else {
             return
         }
         pushIguaniDebugRoute(tab: tab, attemptsLeft: 20)

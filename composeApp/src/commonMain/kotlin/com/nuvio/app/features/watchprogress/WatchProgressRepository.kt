@@ -1329,6 +1329,7 @@ object WatchProgressRepository {
         persist: Boolean,
         syncRemote: Boolean,
     ) {
+        if (com.nuvio.app.features.player.DebugPlaybackSandbox.isSandboxed(session.profileId, session.parentMetaId)) return
         val targetProfileId = session.profileId
         val positionMs = snapshot.positionMs.coerceAtLeast(0L)
         val durationMs = snapshot.durationMs.coerceAtLeast(0L)

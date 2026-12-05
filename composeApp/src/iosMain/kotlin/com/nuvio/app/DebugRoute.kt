@@ -8,6 +8,10 @@ import com.nuvio.app.navigation.AppRoute
 import com.nuvio.app.navigation.DetailRoute
 import com.nuvio.app.navigation.DownloadsRoute
 import com.nuvio.app.navigation.FolderDetailRoute
+import com.nuvio.app.navigation.PlayerRoute
+import com.nuvio.app.features.player.DebugPlaybackSandbox
+import com.nuvio.app.features.player.PlayerLaunch
+import com.nuvio.app.features.player.PlayerLaunchStore
 import com.nuvio.app.navigation.SettingsPageRoute
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.uuid.ExperimentalUuidApi
@@ -25,6 +29,9 @@ import platform.Foundation.NSUserDefaults
  *        settings:<pageName>
  *        details:<movie|series>:<tmdbId | tt-imdb id | full id>
  *        folder:<folder title or id, e.g. netflix>  |  folder:<collectionId>:<folderId>
+ *        player[:<http(s) url>]   plays a public test video (default Apple BipBop HLS) in the real
+ *                                  player under DebugPlaybackSandbox: no watch progress, add-on events
+ *                                  or scrobbles reach the signed-in account.
  *
  * Only Debug binaries read it (Platform.isDebugBinary here, #if DEBUG on the Swift side). With a spec set
  * and no account on the device, it does what "Continue Without Account" does (a local anonymous id).
@@ -40,6 +47,10 @@ fun debugRouteSpec(): String? {
     val raw = (fromEnvironment ?: fromArguments)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     // "<spec>@<px>": scroll the details page down by px once it has loaded.
     DebugIguaniPage.detailsScrollPx = raw.substringAfterLast('@', "").toIntOrNull() ?: 0
+    if (raw.startsWith("player", ignoreCase = true)) {
+        com.nuvio.app.features.player.IguaniDebugLaunch.scrubPreviewMs =
+            raw.substringAfterLast('@', "").toLongOrNull()
+    }
     return raw.substringBeforeLast('@')
 }
 
@@ -47,6 +58,7 @@ fun debugRouteSpec(): String? {
 @OptIn(ExperimentalUuidApi::class)
 fun debugRoutePrepare() {
     val spec = debugRouteSpec() ?: return
+    com.nuvio.app.features.player.IguaniDebugLaunch.routeActive = true
     DebugIguaniPage.initial = when (spec.lowercase()) {
         "livetv" -> "LiveTv"
         "sports" -> "Sports"
@@ -107,6 +119,7 @@ fun debugRouteTarget(): AppRoute? {
             DetailRoute(type = type, id = id)
         }
         "folder", "service", "collection" -> debugFolderRoute(parts.drop(1))
+        "player" -> debugPlayerRoute(spec.substringAfter(':', "").trim())
         else -> null
     }
 }
@@ -128,4 +141,25 @@ private fun debugFolderRoute(args: List<String>): AppRoute? {
     }
     println("IGUANI_DEBUG_ROUTE: no collection folder matches '$query' (${collections.size} collections)")
     return null
+}
+
+private const val DEBUG_PLAYER_DEFAULT_URL =
+    "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+
+private fun debugPlayerRoute(url: String): AppRoute {
+    val source = url.takeIf { it.startsWith("http") } ?: DEBUG_PLAYER_DEFAULT_URL
+    val launchId = PlayerLaunchStore.put(
+        PlayerLaunch(
+            profileId = DebugPlaybackSandbox.ProfileId,
+            title = "Apple BipBop",
+            sourceUrl = source,
+            streamTitle = "Debug test stream",
+            providerName = "iGuani debug",
+            contentType = "movie",
+            videoId = null,
+            parentMetaId = DebugPlaybackSandbox.ParentMetaId,
+            parentMetaType = "movie",
+        )
+    )
+    return PlayerRoute(launchId = launchId, title = "Apple BipBop")
 }

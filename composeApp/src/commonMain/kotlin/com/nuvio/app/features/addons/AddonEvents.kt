@@ -57,6 +57,7 @@ object AddonEventDispatcher {
         currentTimeMs: Long,
         durationMs: Long,
     ) {
+        if (target.videoId.startsWith(com.nuvio.app.features.player.DebugPlaybackSandbox.ParentMetaId)) return
         dispatch(
             resource = ADDON_PLAYER_RESOURCE,
             type = target.type,

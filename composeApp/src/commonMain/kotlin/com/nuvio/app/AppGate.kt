@@ -254,9 +254,13 @@ internal fun AppGate(
 
     fun rememberedStartupProfile(profiles: List<NuvioProfile>): NuvioProfile? {
         val currentProfileState = ProfileRepository.state.value
+        val debugReuseLastProfile =
+            com.nuvio.app.features.player.IguaniDebugLaunch.routeActive && currentProfileState.hasEverSelectedProfile
         if (
-            !currentProfileState.rememberLastProfileEnabled ||
-            !currentProfileState.hasEverSelectedProfile
+            !debugReuseLastProfile && (
+                !currentProfileState.rememberLastProfileEnabled ||
+                    !currentProfileState.hasEverSelectedProfile
+                )
         ) {
             return null
         }
