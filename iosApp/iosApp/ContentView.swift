@@ -15,6 +15,7 @@ private enum NuvioComposeHost {
     static let registerPlayerBridge: Void = {
         NuvioPlayerRegistration.register()
         AudioSyncNativeRegistration.register()
+        SeekThumbnailNativeRegistration.register()
         PlayerCastRegistration.register()
     }()
 

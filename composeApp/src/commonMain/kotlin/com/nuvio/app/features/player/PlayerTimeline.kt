@@ -126,10 +126,24 @@ internal fun PlayerTimeline(
         label = "playerTimelineThickness",
     )
 
+    val thumbnailLoader = rememberSeekThumbnailLoader()
+    val debugScrubMs = IguaniDebugLaunch.scrubPreviewMs
+    if (debugScrubMs != null) {
+        androidx.compose.runtime.LaunchedEffect(durationMs > 0L) {
+            if (durationMs <= 0L) return@LaunchedEffect
+            repeat(60) {
+                kotlinx.coroutines.delay(1000)
+                val position = debugScrubMs.coerceIn(0L, durationMs)
+                scrubPosition = position
+                onScrubChange(position)
+            }
+        }
+    }
     val sliderState = remember(rangeEnd) { SliderState(trackRange = 0f..rangeEnd) }
     sliderState.value = displayedPositionMs.coerceIn(0L, durationMs).toFloat()
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+      Box(modifier = modifier.fillMaxWidth().height(24.dp)) {
         Slider(
             state = sliderState,
             onValueChange = { value ->
@@ -186,13 +200,21 @@ internal fun PlayerTimeline(
                         },
                 )
             },
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(24.dp)
                 .wrapContentHeight(Alignment.Bottom, unbounded = true)
                 .requiredHeight(48.dp)
                 .semantics { contentDescription = description },
         )
+        // iGuani: the picture at the drag position, above the bar (TV seek thumbnails).
+        SeekThumbnailPreview(
+            loader = thumbnailLoader,
+            scrubPositionMs = scrubPosition.takeIf { isInteracting || it != null },
+            durationMs = durationMs,
+            modifier = Modifier.fillMaxWidth(),
+        )
+      }
     }
 }
 
