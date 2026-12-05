@@ -3,6 +3,11 @@ package com.nuvio.app.features.settings
 import com.nuvio.app.core.build.AppFeaturePolicy
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
+import com.nuvio.app.core.ui.isTvLookWidth
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -388,6 +393,7 @@ fun SettingsScreen(
                 if (maxWidth >= 768.dp) {
                     TabletSettingsScreen(
                         page = page,
+                        tvLook = isTvLookWidth(maxWidth),
                         scrollToTopRequests = scrollToTopRequests,
                         onPageChange = ::openPage,
                         onNavigateBack = ::navigateBack,
@@ -897,11 +903,15 @@ private fun TabletSettingsScreen(
     onTestUpdateBannerClick: (() -> Unit)? = null,
     onCollectionsClick: () -> Unit = {},
     onWatchPartyClick: () -> Unit = {},
+    // iGuani: Mac / iPad landscape draw the Android TV two-pane settings (rounded panel, pill column).
+    tvLook: Boolean = false,
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.Look.name) }
     val activeCategory = settingsCategoryForName(selectedCategory)
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topOffset = max(statusBarPadding + 24.dp, 48.dp) + 64.dp
+    // The TV look has no floating top bar to clear; its panel starts near the top of the window.
+    val topOffset = if (tvLook) 28.dp else max(statusBarPadding + 24.dp, 48.dp) + 64.dp
+    val tvPanelTop = max(statusBarPadding + 12.dp, 33.dp)
 
     LaunchedEffect(page) {
         if (page.opensInlineOnTablet) {
@@ -916,8 +926,41 @@ private fun TabletSettingsScreen(
 
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    Row(modifier = Modifier.fillMaxSize()) {
-        Surface(
+    Row(
+        modifier = if (tvLook) {
+            Modifier
+                .fillMaxSize()
+                .padding(start = 20.dp, top = tvPanelTop, end = 44.dp, bottom = 33.dp)
+                .clip(TvSettingsLook.PanelShape)
+                .background(TvSettingsLook.PanelColor)
+                .border(1.dp, TvSettingsLook.PanelBorder, TvSettingsLook.PanelShape)
+        } else {
+            Modifier.fillMaxSize()
+        },
+    ) {
+        if (tvLook) {
+            Column(
+                modifier = Modifier
+                    .width(TvSettingsLook.CategoryColumnWidth)
+                    .fillMaxHeight()
+                    .padding(start = 26.dp, end = 4.dp, top = 28.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                SettingsCategory.entries.forEach { category ->
+                    TvSettingsCategoryPill(
+                        label = stringResource(category.labelRes),
+                        icon = category.icon,
+                        selected = category == activeCategory,
+                        onClick = {
+                            selectedCategory = category.name
+                            if (page != SettingsPage.Root) {
+                                onPageChange(SettingsPage.Root)
+                            }
+                        },
+                    )
+                }
+            }
+        } else Surface(
             modifier = Modifier
                 .width(280.dp)
                 .fillMaxSize(),
@@ -957,6 +1000,7 @@ private fun TabletSettingsScreen(
             }
         }
 
+        TvSettingsPaneTokens(enabled = tvLook) {
         saveableStateHolder.SaveableStateProvider(page.name) {
             var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
             var rootSearchVisible by rememberSaveable { mutableStateOf(false) }
@@ -1014,9 +1058,9 @@ private fun TabletSettingsScreen(
                     .fillMaxSize()
                     .nestedScroll(rootSearchRevealConnection),
                 contentPadding = PaddingValues(
-                    start = 40.dp,
+                    start = if (tvLook) 22.dp else 40.dp,
                     top = topOffset,
-                    end = 40.dp,
+                    end = if (tvLook) 26.dp else 40.dp,
                     bottom = 40.dp + bottomOverlayPadding,
                 ),
                 scrollThresholdPadding = PaddingValues(top = topOffset, bottom = bottomOverlayPadding),
@@ -1224,6 +1268,7 @@ private fun TabletSettingsScreen(
                     )
                 }
             }
+        }
         }
     }
 }
