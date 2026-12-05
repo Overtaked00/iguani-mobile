@@ -38,6 +38,15 @@ internal object AppDeepLinkRepository {
         }
     }
 
+    /**
+     * iGuani Sports / Calendar: opens a page directly, keeping the type exactly as given (a Sports Live game is
+     * type "tv", which [parseAppDeepLink] would turn into "series"). Used only as a fallback when the shell
+     * provides no LocalIguaniOpenMeta.
+     */
+    fun open(deepLink: AppDeepLink) {
+        _pendingDeepLink.value = deepLink
+    }
+
     fun markConsumed(deepLink: AppDeepLink) {
         if (_pendingDeepLink.value == deepLink) {
             _pendingDeepLink.value = null
