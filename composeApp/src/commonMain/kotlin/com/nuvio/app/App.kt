@@ -13,7 +13,11 @@ import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import com.nuvio.app.core.poster.CustomPosterFallbackInterceptor
 import com.nuvio.app.core.ui.NativeProfileSwitcherController
+import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.core.ui.TvGlassPalette
+import com.nuvio.app.core.ui.currentWindowWidth
+import com.nuvio.app.core.ui.isTvLookWidth
 import com.nuvio.app.core.ui.configurePlatformImageLoader
 import com.nuvio.app.core.ui.platformProvidesImageLoader
 import com.nuvio.app.features.servers.plex.PlexArtworkInterceptor
@@ -103,7 +107,23 @@ internal fun AppEnvironment(content: @Composable () -> Unit) {
 
     val customThemeColors by ThemeSettingsRepository.customThemeColors.collectAsStateWithLifecycle()
 
-    NuvioTheme(appTheme = selectedTheme, amoled = amoledEnabled, customThemeColors = customThemeColors) {
+    // iGuani: on a wide window (Mac, iPad landscape) the default White theme becomes the Android TV
+    // app's Glass palette (#080A0C background), so every screen matches the TV. A theme the user
+    // picked, AMOLED, and phones keep their own colours.
+    val tvLookPalette = if (
+        selectedTheme == AppTheme.WHITE && !amoledEnabled && isTvLookWidth(currentWindowWidth())
+    ) {
+        TvGlassPalette
+    } else {
+        null
+    }
+
+    NuvioTheme(
+        appTheme = selectedTheme,
+        amoled = amoledEnabled,
+        customThemeColors = customThemeColors,
+        paletteOverride = tvLookPalette,
+    ) {
         content()
     }
 }
