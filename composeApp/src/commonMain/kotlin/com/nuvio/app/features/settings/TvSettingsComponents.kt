@@ -6,6 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +18,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.foundation.lazy.LazyListScope
+import nuvio.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
@@ -134,5 +154,136 @@ internal fun TvSettingsPaneTokens(enabled: Boolean, content: @Composable () -> U
     }
     CompositionLocalProvider(LocalNuvioThemeTokens provides tokens) {
         content()
+    }
+}
+
+/**
+ * The TV's settings menu (nuvio-arc SettingsCatalog / settingsSectionSpec), in its order, with its
+ * labels, icons and right-pane title + subtitle, mapped onto the phone's settings pages. [page] is
+ * null for entries drawn by the TV look itself (Search, Profiles). Notifications is phone-only and
+ * sits in the system group.
+ */
+internal enum class TvSettingsCategory(
+    val group: Int,
+    val label: String,
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String,
+    val page: SettingsPage?,
+) {
+    Search(0, "Search", Icons.Default.Search, "Search settings", "Find any setting by its name or what it does.", null),
+    Account(1, "Account", Icons.Default.Person, "Account", "Account and sync status", SettingsPage.Account),
+    Profiles(1, "Profiles", Icons.Default.People, "Profiles", "Manage user profiles for this account", null),
+    Appearance(2, "Appearance", Icons.Default.Palette, "Appearance", "Choose your color theme, font and language", SettingsPage.Appearance),
+    Layout(2, "Layout", Icons.Default.GridView, "Layout settings", "Adjust home layout, content visibility, and poster behavior", SettingsPage.Layout),
+    ContentDiscovery(3, "Content & discovery", Icons.Default.Explore, "Content & discovery", "Add-ons, plugins, catalogs, and discovery sources", SettingsPage.ContentDiscovery),
+    Playback(3, "Playback", Icons.Rounded.PlayArrow, "Playback settings", "Configure video playback and subtitle options", SettingsPage.Playback),
+    Integrations(4, "Integrations", Icons.Default.Link, "Integrations", "Manage available integrations", SettingsPage.Integrations),
+    Tracking(4, "Tracking", Icons.Default.Sync, "Tracking", "Connect tracking providers and choose which one powers your Library and Continue watching.", SettingsPage.TraktAuthentication),
+    Advanced(5, "Advanced", Icons.Default.Build, "Advanced", "Network, startup and diagnostics", SettingsPage.Advanced),
+    Notifications(5, "Notifications", Icons.Default.Notifications, "Notifications", "New episode alerts", SettingsPage.Notifications),
+    About(5, "About", Icons.Default.Info, "About", "App information, updates, and legal links", SettingsPage.About);
+
+    companion object {
+        /** The menu entry a page belongs to (walks up to the page the entry opens). */
+        fun forPage(page: SettingsPage): TvSettingsCategory? {
+            var current: SettingsPage? = page
+            while (current != null) {
+                entries.firstOrNull { it.page == current }?.let { return it }
+                current = current.parentPage
+            }
+            return null
+        }
+    }
+}
+
+/** Thin divider the TV draws between menu groups (inset, #2E2E2E). */
+@Composable
+internal fun TvSettingsMenuDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .height(1.dp)
+            .background(Color(0xFF3A3A3A)),
+    )
+}
+
+/**
+ * TV right-pane header: title (headlineMedium SemiBold) over a grey subtitle; on deeper pages a
+ * back chevron and the page title only.
+ */
+@Composable
+internal fun TvSettingsPaneHeader(
+    title: String,
+    subtitle: String?,
+    showBack: Boolean,
+    onBack: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        if (showBack) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF2A2A2A))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    contentDescription = null,
+                    tint = TvLook.TextPrimary,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = title,
+                style = TextStyle(fontSize = 33.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold),
+                color = TvLook.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = TextStyle(fontSize = 19.sp, lineHeight = 25.sp),
+                    color = TvLook.TextSecondary,
+                )
+            }
+        }
+    }
+}
+
+/** TV "Profiles" pane: the phone's profile switcher and watch party rows in one card. */
+internal fun LazyListScope.tvProfilesContent(
+    onSwitchProfileClick: (() -> Unit)?,
+    onWatchPartyClick: (() -> Unit)?,
+) {
+    item(key = "tv_profiles") {
+        SettingsGroup(isTablet = true) {
+            if (onSwitchProfileClick != null) {
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.compose_settings_root_switch_profile_title),
+                    description = stringResource(Res.string.compose_settings_root_switch_profile_description),
+                    icon = Icons.Default.People,
+                    isTablet = true,
+                    onClick = onSwitchProfileClick,
+                )
+            }
+            if (onWatchPartyClick != null) {
+                if (onSwitchProfileClick != null) SettingsGroupDivider(isTablet = true)
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.party_title),
+                    description = stringResource(Res.string.party_settings_description),
+                    icon = Icons.Rounded.Groups,
+                    isTablet = true,
+                    onClick = onWatchPartyClick,
+                )
+            }
+        }
     }
 }
