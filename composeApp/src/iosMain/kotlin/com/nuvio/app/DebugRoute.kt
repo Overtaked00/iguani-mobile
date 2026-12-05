@@ -71,25 +71,6 @@ fun debugRoutePrepare() {
     AuthStorage.saveAnonymousUserId(Uuid.random().toString())
 }
 
-/**
- * Debug-only: a fresh guest has no add-ons, so Home would be empty. Install the same public catalog
- * add-ons a new TV guest sees (Cinemeta + iGuani Sports Live) a few seconds after launch.
- */
-@OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
-fun debugRouteSeedAddons() {
-    debugRouteSpec() ?: return
-    // Never touch a real account's add-ons: only seed the local guest.
-    if (AuthStorage.loadAnonymousUserId() == null || AuthStorage.loadFlag("had_account_session")) return
-    kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Main) {
-        kotlinx.coroutines.delay(2500)
-        listOf(
-            "https://v3-cinemeta.strem.io/manifest.json",
-            "https://nuvio-sports.nuvio-cw.workers.dev/manifest.json",
-        ).forEach { url ->
-            runCatching { com.nuvio.app.features.addons.AddonRepository.addAddon(url) }
-        }
-    }
-}
 
 /** Kotlin tab name (Home/Search/Library/Settings) the spec lives in, or null when no spec is set. */
 fun debugRouteTabName(): String? {
