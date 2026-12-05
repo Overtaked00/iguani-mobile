@@ -20,6 +20,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.4-ig15",
+          "buildVersion": "1015",
+          "date": "2026-12-05T00:02:21Z",
+          "localizedDescription": "iGuani build 15 (dbe9244).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-15/iguani.ipa",
+          "size": 86799334,
+          "sha256": "549761eef22e26796d98483b5d328d03f45f9274e6b301114102c4a2c66f75c5",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.4-ig14",
           "buildVersion": "1014",
           "date": "2026-12-04T04:09:21Z",
@@ -53,7 +63,7 @@
       "appPermissions": {
         "entitlements": [],
         "privacy": {
-          "NSLocalNetworkUsageDescription": "Nuvio connects to media servers on your local network."
+          "NSLocalNetworkUsageDescription": "iGuani connects to media servers on your local network."
         }
       }
     }
