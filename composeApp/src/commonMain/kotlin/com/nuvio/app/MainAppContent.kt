@@ -794,6 +794,16 @@ internal fun MainAppContent(
             }
         }
 
+        // iGuani Live TV: a channel tuned on the Live TV page opens the player with its picked link
+        // (features/iguani/livetv/LiveTvPlayback.kt). The page has no navigator, so it publishes the launch here.
+        LaunchedEffect(navController) {
+            if (!ownsAppRuntime) return@LaunchedEffect
+            com.nuvio.app.features.iguani.livetv.LiveTvPlayback.requests.collect { liveLaunch ->
+                val liveLaunchId = PlayerLaunchStore.put(liveLaunch)
+                navController.navigate(PlayerRoute(launchId = liveLaunchId, title = liveLaunch.title))
+            }
+        }
+
         suspend fun openExternalPlayback(launch: PlayerLaunch): Boolean {
             lastExternalPlayerLaunch = launch
 
