@@ -20,6 +20,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.4-ig19",
+          "buildVersion": "1019",
+          "date": "2026-12-05T05:46:55Z",
+          "localizedDescription": "iGuani build 19 (8335aab).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-19/iguani.ipa",
+          "size": 90960082,
+          "sha256": "79107dbcb39d0005eba58badc54965189b1b183c5fb3dbc3d9a3aa0042ba1c2b",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.4-ig18",
           "buildVersion": "1018",
           "date": "2026-12-05T04:01:35Z",
