@@ -178,7 +178,8 @@ fun IguaniLiveTvScreen(modifier: Modifier = Modifier) {
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(PageBg)) {
-        val wide = maxWidth >= WIDE_MIN
+        // The TV sidebar host scales this page up, so its width in dp can fall below WIDE_MIN.
+        val wide = maxWidth >= WIDE_MIN || com.nuvio.app.core.ui.LocalTvSidebarActive.current
         val listState = rememberLazyListState()
         var hovered by remember { mutableStateOf<Int?>(null) }
         val focusedIndex by remember(channels) {
@@ -629,12 +630,7 @@ private fun NowCard(
         Box(Modifier.fillMaxWidth().height(if (isFocusedColumn) 120.dp else 108.dp)) {
             ProgramArt(channel, p, Modifier.fillMaxSize(), logoFraction = 0.45f, logoPadding = 16.dp)
             LiveBadge(Modifier.padding(12.dp))
-            if (hover || isFocusedColumn) {
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(12.dp).clip(RoundedCornerShape(18.dp)).background(Green)
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) { Text("▶  Watch", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-            }
+            // No "Watch" pill: the TV's now-card has none; tapping the card plays.
         }
         Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp, vertical = 12.dp)) {
             if (p != null) {

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.details
 
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -1006,6 +1007,14 @@ fun MetaDetailsScreen(
                     )
                 }
                 val listState = rememberLazyListState()
+                // Debug screenshot loop only: "details:<type>:<id>@<px>" scrolls the page down.
+                LaunchedEffect(listState) {
+                    val debugScroll = com.nuvio.app.DebugIguaniPage.detailsScrollPx
+                    if (debugScroll > 0) {
+                        kotlinx.coroutines.delay(5_000)
+                        listState.scrollBy(debugScroll.toFloat())
+                    }
+                }
                 val heroStretchState = rememberHeroStretchState(listState)
                 val density = LocalDensity.current
                 val safeAreaTopPx = with(density) {
@@ -1053,7 +1062,8 @@ fun MetaDetailsScreen(
                     val tvDetailLayout = useTabletLayout && isTvLookWidth(maxWidth)
                     val tvTrailerClick: (() -> Unit)? = (heroTrailerCandidate ?: meta.trailers.firstOrNull())
                         ?.let { trailer -> { resolveTrailer(trailer) } }
-                    val contentHorizontalPadding = if (isTablet) 32.dp else 18.dp
+                    // TV look: sections line up with the hero text (TV 48 dp inset).
+                    val contentHorizontalPadding = if (tvDetailLayout) com.nuvio.app.core.ui.TvLook.dp(48f) else if (isTablet) 32.dp else 18.dp
                     val contentMaxWidth = detailTabletContentMaxWidth(maxWidth, isTablet)
                     val backdropUrl = meta.background ?: meta.poster
                     val backgroundMode = metaScreenSettingsUiState.backgroundMode
@@ -1274,7 +1284,15 @@ fun MetaDetailsScreen(
                                     }
 
                                     configuredMetaSectionItems(
-                                        settings = if (useTabletLayout) {
+                                        settings = if (tvDetailLayout) {
+                                            // TV order (nuvio-arc MetaDetailsScreen): seasons + episodes right
+                                            // under the hero, then cast, more like this, trailers, collection.
+                                            metaScreenSettingsUiState.copy(
+                                                items = metaScreenSettingsUiState.items
+                                                    .filterNot { it.key in tabletHeroSectionKeys }
+                                                    .sortedBy { TvDetailSectionOrder.indexOf(it.key).let { i -> if (i < 0) 99 else i } },
+                                            )
+                                        } else if (useTabletLayout) {
                                             metaScreenSettingsUiState.copy(
                                                 items = metaScreenSettingsUiState.items.filterNot { it.key in tabletHeroSectionKeys },
                                             )
@@ -2017,6 +2035,17 @@ private fun MetaDetails.toMetaPreview(): MetaPreview =
         imdbRating = imdbRating,
         genres = genres,
     )
+
+private val TvDetailSectionOrder = listOf(
+    MetaScreenSectionKey.EPISODES,
+    MetaScreenSectionKey.CAST,
+    MetaScreenSectionKey.MORE_LIKE_THIS,
+    MetaScreenSectionKey.TRAILERS,
+    MetaScreenSectionKey.COLLECTION,
+    MetaScreenSectionKey.COMMENTS,
+    MetaScreenSectionKey.DETAILS,
+    MetaScreenSectionKey.PRODUCTION,
+)
 
 private fun LazyListScope.configuredMetaSectionItems(
     settings: MetaScreenSettingsUiState,

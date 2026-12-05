@@ -164,7 +164,7 @@ fun IguaniSportsScreen(modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().background(Bg)) {
         if (maxWidth >= WIDE_BREAKPOINT) {
             val density = LocalDensity.current
-            val scale = (maxWidth / TV_CONTENT_WIDTH).coerceIn(1f, 1.6f)
+            val scale = (maxWidth / (TV_CONTENT_WIDTH * 0.85f)).coerceIn(1f, 1.6f)
             CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
                 WideSports(
                     state = state,
@@ -275,12 +275,12 @@ private fun WideHero(game: SportsGame, followed: Set<String>, onWatch: () -> Uni
         val (label, color) = statusBadge(game)
         Box(Modifier.padding(start = 14.dp, top = 12.dp)) { Badge("$label · ${game.league}", color, fontSize = 10) }
         Row(
-            Modifier.fillMaxSize().padding(start = 22.dp, end = 390.dp, top = 22.dp, bottom = 8.dp),
+            Modifier.fillMaxSize().padding(start = 22.dp, end = 360.dp, top = 22.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (game.kind == "team" && game.away != null && game.home != null) {
                 HeroTeam(game.away, 96.dp, 76.dp, 15)
-                HeroScore(game, scoreSize = 46, timeSize = 36, statusWidth = 190.dp)
+                HeroScore(game, scoreSize = 46, timeSize = 36, statusWidth = 160.dp)
                 HeroTeam(game.home, 96.dp, 76.dp, 15)
             } else {
                 EventHeroBody(game, Modifier.weight(1f), posterWidth = 150.dp)

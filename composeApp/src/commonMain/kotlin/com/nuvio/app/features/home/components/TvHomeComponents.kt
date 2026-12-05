@@ -240,7 +240,7 @@ private fun TvHeroContent(
     val logoUrl = item.logo?.takeIf { it.isNotBlank() && !logoFailed }
     Column(
         modifier = modifier.widthIn(max = 480.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // TV: a 100 dp slot, logo at most 220 dp wide, start-aligned; the title text if no logo.
         Box(
@@ -318,7 +318,8 @@ private fun TvHeroMetaLine(item: MetaPreview, showImdbRating: Boolean) {
                 color = TvLook.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = if (trailing.isNotEmpty() || imdb != null) Modifier.weight(1f, fill = false) else Modifier,
+                // TV: the type + genre part is clipped short ("Movie • Doc...").
+                modifier = if (trailing.isNotEmpty() || imdb != null) Modifier.weight(1f, fill = false).widthIn(max = 122.dp) else Modifier,
             )
         }
         trailing.forEachIndexed { index, value ->
