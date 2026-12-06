@@ -380,8 +380,14 @@ private fun PhoneHero(game: SportsGame, followed: Set<String>, onWatch: () -> Un
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (game.kind == "team" && game.away != null && game.home != null) {
                 HeroTeam(game.away, 84.dp, 56.dp, 14)
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    HeroScore(game, scoreSize = 38, timeSize = 28, statusWidth = 170.dp)
+                BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    // Same fit rule as the wide hero: 3-digit scores ("100 – 108") shrink, never clip.
+                    val scoreChars = (game.away?.score.orEmpty().length + game.home?.score.orEmpty().length).coerceAtLeast(2)
+                    val scoreSize = ((maxWidth.value - 8f) / (1.6f + scoreChars * 0.62f)).toInt().coerceIn(18, 38)
+                    HeroScore(
+                        game, scoreSize = scoreSize, timeSize = (scoreSize * 0.74f).toInt(),
+                        statusWidth = maxWidth,
+                    )
                 }
                 HeroTeam(game.home, 84.dp, 56.dp, 14)
             } else {
