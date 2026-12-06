@@ -124,7 +124,12 @@ private fun DiscoverSectionHeader(modifier: Modifier = Modifier) {
     Text(
         text = stringResource(Res.string.compose_search_discover_title),
         modifier = modifier,
-        style = MaterialTheme.typography.displaySmall,
+        // iGuani: a section under the "Search" page title, so smaller and bolder than it (was a thin display size).
+        style = MaterialTheme.typography.titleLarge.copy(
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        ),
         color = MaterialTheme.colorScheme.onBackground,
     )
 }
