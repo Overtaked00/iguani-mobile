@@ -167,6 +167,13 @@ fun HomeScreen(
         HomeCatalogSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     val homeListState = rememberLazyListState()
+    com.nuvio.app.DebugScrollEffect(homeListState) { homeListState.layoutInfo.totalItemsCount > 3 }
+    // iGuani phone: the top pill row turns solid once the hero has scrolled away.
+    androidx.compose.runtime.LaunchedEffect(homeListState) {
+        androidx.compose.runtime.snapshotFlow {
+            homeListState.firstVisibleItemIndex > 0 || homeListState.firstVisibleItemScrollOffset > 900
+        }.collect { com.nuvio.app.core.ui.IguaniHomeScroll.scrolledPastHero.value = it }
+    }
     val continueWatchingListState = rememberLazyListState()
     val upcomingListState = rememberLazyListState()
     ScreenActivityEffect(homeListState, continueWatchingListState, upcomingListState) { active ->

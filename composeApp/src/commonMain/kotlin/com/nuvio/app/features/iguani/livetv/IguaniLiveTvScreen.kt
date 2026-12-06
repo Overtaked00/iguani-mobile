@@ -260,7 +260,8 @@ fun IguaniLiveTvScreen(modifier: Modifier = Modifier) {
                 else -> LazyColumn(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(18.dp),
-                    contentPadding = PaddingValues(bottom = 32.dp),
+                    // Clear of the phone's floating tab bar.
+                    contentPadding = PaddingValues(bottom = 120.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(channels, key = { it.id }) { ch ->

@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.gestures.scrollBy
 import com.nuvio.app.core.ui.NuvioNavigationRail
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,6 +45,9 @@ import com.nuvio.app.core.ui.FloatingNavigationItem
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.rememberNuvioNavBarScrollState
 import com.nuvio.app.core.ui.TvSeasonalEffects
+import com.nuvio.app.core.ui.IguaniPhoneSection
+import com.nuvio.app.core.ui.IguaniPhoneSectionBar
+import com.nuvio.app.core.ui.iguaniPhoneSectionBarTotalHeight
 import com.nuvio.app.core.ui.TvLook
 import com.nuvio.app.core.ui.LocalTvSidebarActive
 import com.nuvio.app.core.ui.nuvioConsumePointerEvents
@@ -128,14 +133,22 @@ internal fun MainTabsDestination(
         // instead of the floating top tab bar. It adds the TV's Live TV / Sports / Calendar pages,
         // shown over the tab host (they are not AppScreenTabs, so the native tab plumbing is untouched).
         val useTvSidebar = showTabletTopBar && maxWidth >= TvLook.MinWidth
+        // iGuani: phones (and narrow iPad windows) reach the same pages from a pill row at the top of Home.
+        val usePhoneSections = !useTvSidebar && !showTabletTopBar
         var iguaniPageName by rememberSaveable { mutableStateOf<String?>(DebugIguaniPage.initial) }
-        val iguaniPage = if (useTvSidebar) {
+        val iguaniPage = if (useTvSidebar || usePhoneSections) {
             iguaniPageName?.let { name -> IguaniPage.entries.firstOrNull { it.name == name } }
         } else {
             null
         }
         var tvSidebarExpanded by remember { mutableStateOf(false) }
-        PlatformBackHandler(enabled = rootRouteActive && useTvSidebar && (tvSidebarExpanded || iguaniPage != null)) {
+        // Any bottom-tab change (native iOS tab bar included) leaves an open iGuani page.
+        var lastSelectedTab by remember { mutableStateOf(selectedTab) }
+        if (lastSelectedTab != selectedTab) {
+            lastSelectedTab = selectedTab
+            if (iguaniPageName != null) iguaniPageName = null
+        }
+        PlatformBackHandler(enabled = rootRouteActive && (useTvSidebar || usePhoneSections) && (tvSidebarExpanded || iguaniPage != null)) {
             if (tvSidebarExpanded) tvSidebarExpanded = false else iguaniPageName = null
         }
         val selectRootTab: (AppScreenTab) -> Unit = { tab ->
@@ -204,26 +217,26 @@ internal fun MainTabsDestination(
         val navBarGlowEnabled by ThemeSettingsRepository.navBarGlowEnabled.collectAsStateWithLifecycle()
         val floatingNavigationItems = listOf(
             FloatingNavigationItem(
-                selected = selectedTab == AppScreenTab.Home,
-                onClick = { onTabSelected(AppScreenTab.Home) },
+                selected = iguaniPage == null && selectedTab == AppScreenTab.Home,
+                onClick = { selectRootTab(AppScreenTab.Home) },
                 icon = Icons.Filled.Home,
                 label = stringResource(Res.string.compose_nav_home),
             ),
             FloatingNavigationItem(
-                selected = selectedTab == AppScreenTab.Search,
-                onClick = { onTabSelected(AppScreenTab.Search) },
+                selected = iguaniPage == null && selectedTab == AppScreenTab.Search,
+                onClick = { selectRootTab(AppScreenTab.Search) },
                 drawable = Res.drawable.sidebar_search,
                 label = stringResource(Res.string.compose_nav_search),
             ),
             FloatingNavigationItem(
-                selected = selectedTab == AppScreenTab.Library,
-                onClick = { onTabSelected(AppScreenTab.Library) },
+                selected = iguaniPage == null && selectedTab == AppScreenTab.Library,
+                onClick = { selectRootTab(AppScreenTab.Library) },
                 drawable = Res.drawable.sidebar_library,
                 label = stringResource(Res.string.compose_nav_library),
             ),
             FloatingNavigationItem(
-                selected = selectedTab == AppScreenTab.Settings,
-                onClick = { onTabSelected(AppScreenTab.Settings) },
+                selected = iguaniPage == null && selectedTab == AppScreenTab.Settings,
+                onClick = { selectRootTab(AppScreenTab.Settings) },
                 label = stringResource(Res.string.compose_nav_profile),
                 content = { onClick ->
                     ProfileSwitcherTab(
@@ -331,7 +344,17 @@ internal fun MainTabsDestination(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(MaterialTheme.colorScheme.background)
-                                .nuvioConsumePointerEvents(),
+                                .nuvioConsumePointerEvents()
+                                .then(
+                                    if (usePhoneSections) {
+                                        // Below the pill row; the pages pad their bottom for the floating tab bar.
+                                        Modifier
+                                            .padding(top = iguaniPhoneSectionBarTotalHeight())
+                                            .consumeWindowInsets(WindowInsets.statusBars)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         ) {
                             // Live TV is ported from the TV in TV dp; the rest of the wide UI is in TV
                             // screenshot px. Scale it up like Sports / Calendar scale themselves (to 85% of
@@ -388,6 +411,52 @@ internal fun MainTabsDestination(
                 }
             }
 
+            val homeBarScrolled by animateFloatAsState(
+                targetValue = if (com.nuvio.app.core.ui.IguaniHomeScroll.scrolledPastHero.value) 1f else 0f,
+                animationSpec = tween(durationMillis = 200),
+                label = "home_pill_bar_backdrop",
+            )
+            if (usePhoneSections && tabsRouteActive && (iguaniPage != null || selectedTab == AppScreenTab.Home)) {
+                // Seasonal snow over Home, like the TV and the wide layout (under the pills and tab bar).
+                if (iguaniPage == null) {
+                    TvSeasonalEffects(
+                        ready = initialHomeReady,
+                        active = rootRouteActive,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                IguaniPhoneSectionBar(
+                    selected = when (iguaniPage) {
+                        IguaniPage.LiveTv -> IguaniPhoneSection.LiveTv
+                        IguaniPage.Sports -> IguaniPhoneSection.Sports
+                        IguaniPage.Calendar -> IguaniPhoneSection.Calendar
+                        null -> IguaniPhoneSection.Home
+                    },
+                    onSelect = { section ->
+                        iguaniPageName = when (section) {
+                            IguaniPhoneSection.Home -> null
+                            IguaniPhoneSection.LiveTv -> IguaniPage.LiveTv.name
+                            IguaniPhoneSection.Sports -> IguaniPage.Sports.name
+                            IguaniPhoneSection.Calendar -> IguaniPage.Calendar.name
+                        }
+                    },
+                    solidBackground = if (iguaniPage != null) MaterialTheme.colorScheme.background else null,
+                    scrolledFraction = { homeBarScrolled },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        // Phone landscape: start after the navigation rail instead of over it.
+                        .then(
+                            if (useNavigationRail) {
+                                Modifier
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                                    .padding(start = com.nuvio.app.core.ui.NuvioNavigationRailWidth)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+            }
+
             if (useTvSidebar) {
                 val tvSidebarProgress by animateFloatAsState(
                     targetValue = if (tvSidebarExpanded || DebugIguaniPage.sidebarExpanded) 1f else 0f,
@@ -437,8 +506,30 @@ object DebugIguaniPage {
     var initial: String? = null
     /** Debug screenshot route "sidebar": hold the TV sidebar open. */
     var sidebarExpanded: Boolean = false
-    /** Debug screenshot route "details:...@<px>": scroll the details page this far. */
+    /** Debug screenshot route "<spec>@<px>": scroll the details page (and Home / Sports) this far. */
     var detailsScrollPx: Int = 0
+}
+
+/**
+ * Debug screenshot loop only (the value is 0 unless a Debug build was launched with "<route>@<px>"):
+ * once the list has content, scroll it down by that many px so sim-shot can capture a scrolled page.
+ */
+@androidx.compose.runtime.Composable
+internal fun DebugScrollEffect(
+    state: androidx.compose.foundation.gestures.ScrollableState,
+    hasContent: () -> Boolean,
+) {
+    androidx.compose.runtime.LaunchedEffect(state) {
+        val px = DebugIguaniPage.detailsScrollPx
+        if (px <= 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(3_000)
+        repeat(30) {
+            if (hasContent()) return@repeat
+            kotlinx.coroutines.delay(500)
+        }
+        kotlinx.coroutines.delay(1_500)
+        state.scrollBy(px.toFloat())
+    }
 }
 
 /**
