@@ -21,6 +21,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Add
+import com.nuvio.app.features.library.toLibraryItem
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -311,23 +318,13 @@ fun HomeHeroSection(
                     }
 
                     if (!layout.isTablet) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Surface(
-                            modifier = Modifier
-                                .clickable(enabled = onItemClick != null) {
-                                    onItemClick?.invoke(currentItem)
-                                },
-                            color = MaterialTheme.colorScheme.onBackground,
-                            contentColor = MaterialTheme.colorScheme.background,
-                            shape = RoundedCornerShape(40.dp),
-                        ) {
-                            Text(
-                                text = stringResource(Res.string.home_view_details),
-                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        // iGuani phone hero: two buttons like the Netflix / Max iPhone apps. "Details" opens
+                        // the title (where a source is picked); "My List" saves it to the Library in place.
+                        Spacer(modifier = Modifier.height(16.dp))
+                        PhoneHeroButtons(
+                            item = currentItem,
+                            onDetails = onItemClick?.let { click -> { click(currentItem) } },
+                        )
                     }
 
                     if (items.size > 1) {
@@ -674,5 +671,86 @@ private fun resolveHeroTargetPage(
         totalDx > 0f -> (currentPage - 1).coerceAtLeast(0)
         totalDx < 0f -> (currentPage + 1).coerceAtMost(pageCount - 1)
         else -> currentPage
+    }
+}
+
+@Composable
+private fun PhoneHeroButtons(
+    item: MetaPreview,
+    onDetails: (() -> Unit)?,
+) {
+    val library by com.nuvio.app.features.library.LibraryRepository.uiState.collectAsState()
+    val saved = remember(library, item.id, item.type) {
+        com.nuvio.app.features.library.LibraryRepository.isSaved(item.id, item.type)
+    }
+    val scope = rememberCoroutineScope()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(46.dp)
+                .widthIn(min = 132.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(androidx.compose.ui.graphics.Color.White)
+                .clickable(enabled = onDetails != null) { onDetails?.invoke() }
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Icon(
+                imageVector = androidx.compose.material.icons.Icons.Outlined.Info,
+                contentDescription = null,
+                tint = androidx.compose.ui.graphics.Color(0xFF0C0C10),
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(Res.string.home_view_details),
+                color = androidx.compose.ui.graphics.Color(0xFF0C0C10),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .height(46.dp)
+                .widthIn(min = 132.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(androidx.compose.ui.graphics.Color(0xB32A2D36))
+                .clickable {
+                    scope.launch {
+                        runCatching {
+                            com.nuvio.app.features.library.LibraryRepository.toggleSaved(
+                                item.toLibraryItem(savedAtEpochMs = 0L),
+                            )
+                        }
+                    }
+                }
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Icon(
+                imageVector = if (saved) {
+                    androidx.compose.material.icons.Icons.Filled.Check
+                } else {
+                    androidx.compose.material.icons.Icons.Filled.Add
+                },
+                contentDescription = null,
+                tint = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "My List",
+                color = androidx.compose.ui.graphics.Color.White,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
     }
 }
