@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.gestures.scrollBy
 import com.nuvio.app.core.ui.NuvioNavigationRail
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -409,6 +411,11 @@ internal fun MainTabsDestination(
                 }
             }
 
+            val homeBarScrolled by animateFloatAsState(
+                targetValue = if (com.nuvio.app.core.ui.IguaniHomeScroll.scrolledPastHero.value) 1f else 0f,
+                animationSpec = tween(durationMillis = 200),
+                label = "home_pill_bar_backdrop",
+            )
             if (usePhoneSections && tabsRouteActive && (iguaniPage != null || selectedTab == AppScreenTab.Home)) {
                 // Seasonal snow over Home, like the TV and the wide layout (under the pills and tab bar).
                 if (iguaniPage == null) {
@@ -434,7 +441,19 @@ internal fun MainTabsDestination(
                         }
                     },
                     solidBackground = if (iguaniPage != null) MaterialTheme.colorScheme.background else null,
-                    modifier = Modifier.align(Alignment.TopStart),
+                    scrolledFraction = { homeBarScrolled },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        // Phone landscape: start after the navigation rail instead of over it.
+                        .then(
+                            if (useNavigationRail) {
+                                Modifier
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                                    .padding(start = com.nuvio.app.core.ui.NuvioNavigationRailWidth)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
 
@@ -487,8 +506,30 @@ object DebugIguaniPage {
     var initial: String? = null
     /** Debug screenshot route "sidebar": hold the TV sidebar open. */
     var sidebarExpanded: Boolean = false
-    /** Debug screenshot route "details:...@<px>": scroll the details page this far. */
+    /** Debug screenshot route "<spec>@<px>": scroll the details page (and Home / Sports) this far. */
     var detailsScrollPx: Int = 0
+}
+
+/**
+ * Debug screenshot loop only (the value is 0 unless a Debug build was launched with "<route>@<px>"):
+ * once the list has content, scroll it down by that many px so sim-shot can capture a scrolled page.
+ */
+@androidx.compose.runtime.Composable
+internal fun DebugScrollEffect(
+    state: androidx.compose.foundation.gestures.ScrollableState,
+    hasContent: () -> Boolean,
+) {
+    androidx.compose.runtime.LaunchedEffect(state) {
+        val px = DebugIguaniPage.detailsScrollPx
+        if (px <= 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(3_000)
+        repeat(30) {
+            if (hasContent()) return@repeat
+            kotlinx.coroutines.delay(500)
+        }
+        kotlinx.coroutines.delay(1_500)
+        state.scrollBy(px.toFloat())
+    }
 }
 
 /**

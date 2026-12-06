@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,6 +53,14 @@ internal enum class IguaniPhoneSection(val label: String, val icon: ImageVector?
     Calendar("Calendar", Icons.Filled.CalendarMonth),
 }
 
+/**
+ * True once Home has scrolled its hero away: the pill row then gets a solid backdrop so poster titles and
+ * the status bar never show through it (Netflix / Max do the same with a blurred bar).
+ */
+internal object IguaniHomeScroll {
+    val scrolledPastHero = androidx.compose.runtime.mutableStateOf(false)
+}
+
 /** Height of the pill row below the status bar; pages under it pad their top by this much. */
 internal val IguaniPhoneSectionBarHeight: Dp = 48.dp
 
@@ -67,18 +76,22 @@ internal fun IguaniPhoneSectionBar(
     /** Over Home's hero: a fading scrim. Over a page: that page's solid background. */
     solidBackground: Color?,
     modifier: Modifier = Modifier,
+    /** 0 over the hero, 1 once Home has scrolled past it (fades in a solid backdrop). */
+    scrolledFraction: () -> Float = { 0f },
 ) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val background = if (solidBackground != null) {
         Modifier.background(solidBackground)
     } else {
-        Modifier.background(
-            Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.72f),
-                0.65f to Color.Black.copy(alpha = 0.38f),
-                1f to Color.Transparent,
-            ),
-        )
+        Modifier
+            .drawBehind { drawRect(Color(0xFF0B0B0D).copy(alpha = 0.96f * scrolledFraction())) }
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.72f),
+                    0.65f to Color.Black.copy(alpha = 0.38f),
+                    1f to Color.Transparent,
+                ),
+            )
     }
     Box(
         modifier = modifier

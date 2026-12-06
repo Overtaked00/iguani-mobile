@@ -333,13 +333,18 @@ private fun PhoneSports(
             !state.loaded && state.failed -> LoadFailed(onRetry)
             !state.loaded -> Box(Modifier.padding(horizontal = 16.dp)) { BoardSkeleton(columns = 2, heroHeight = 210.dp) }
             hero == null -> Message(sportsEmptyMessage(state.pill))
-            else -> LazyVerticalGrid(
+            else -> {
+              val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+              com.nuvio.app.DebugScrollEffect(gridState) { gridState.layoutInfo.totalItemsCount > 4 }
+              LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
+                state = gridState,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
+                // Clear of the floating tab bar (~72 dp) plus the home indicator.
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 120.dp),
                 modifier = Modifier.fillMaxSize(),
-            ) {
+              ) {
                 item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
                     PhoneHero(hero, state.followed, onWatch = { onOpen(hero) }, onFollow = { onFollow(hero) })
                 }
@@ -361,6 +366,7 @@ private fun PhoneSports(
                         )
                     }
                 }
+              }
             }
         }
     }
