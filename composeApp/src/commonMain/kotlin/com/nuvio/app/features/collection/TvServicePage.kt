@@ -681,7 +681,7 @@ internal fun serviceIdFor(folderId: String, title: String): String? {
     }
 }
 
-private fun serviceBackground(serviceId: String?): Color? = when (serviceId) {
+internal fun serviceBackground(serviceId: String?): Color? = when (serviceId) {
     "svc-netflix" -> Color(0xFF141414)
     "svc-crunchyroll", "svc-max", "svc-apple", "svc-peacock" -> Color(0xFF000000)
     "svc-disney" -> Color(0xFF1A1D29)

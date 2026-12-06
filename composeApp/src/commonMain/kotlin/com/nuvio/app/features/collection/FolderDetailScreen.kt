@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
@@ -168,11 +169,15 @@ fun FolderDetailScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         if (coverImageUrl != null) {
+            // iGuani: a streaming service shows its clean logo on the brand's backdrop (like the TV and the
+            // wide layout) instead of a cropped cover.
+            val serviceId = folder?.let { serviceIdFor(it.id, it.title) }
             FolderCoverImage(
-                imageUrl = coverImageUrl,
+                imageUrl = if (serviceId != null) folder.titleLogoUrl?.takeIf { it.isNotBlank() } ?: coverImageUrl else coverImageUrl,
                 title = folder.title,
                 visibleHeightPx = currentHeroHeightPx,
                 fullHeightPx = maxHeroHeightPx,
+                logoBackground = serviceId?.let { serviceBackground(it) ?: Color.Black },
             )
         }
 
@@ -264,6 +269,7 @@ private fun FolderCoverImage(
     title: String,
     visibleHeightPx: () -> Float,
     fullHeightPx: Float,
+    logoBackground: Color? = null,
 ) {
     AsyncImage(
         model = imageUrl,
@@ -272,7 +278,7 @@ private fun FolderCoverImage(
             .fillMaxWidth()
             .clipToBounds()
             // A neutral placeholder while the cover downloads, instead of a black gap.
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(logoBackground ?: MaterialTheme.colorScheme.surfaceVariant)
             .layout { measurable, constraints ->
                 val full = fullHeightPx.roundToInt()
                 val visible = visibleHeightPx().roundToInt().coerceIn(0, full)
@@ -282,8 +288,15 @@ private fun FolderCoverImage(
                 layout(placeable.width, visible) {
                     placeable.place(0, visible - full)
                 }
-            },
-        contentScale = ContentScale.Crop,
+            }
+            .then(
+                if (logoBackground != null) {
+                    Modifier.padding(start = 48.dp, end = 48.dp, top = 108.dp, bottom = 14.dp)
+                } else {
+                    Modifier
+                },
+            ),
+        contentScale = if (logoBackground != null) ContentScale.Fit else ContentScale.Crop,
     )
 }
 
