@@ -988,10 +988,18 @@ private struct DetailDestinationView: View {
         wrapper.route is DetailRoute || wrapper.route is StreamRoute
     }
 
-    /// iGuani: on wide windows (iPad landscape, Mac) a folder is the TV's streaming-service page, which
-    /// draws its own back button and logo full-bleed, so the native bar is hidden.
+    /// iGuani: on wide windows (iPad landscape, Mac) a folder is the TV's streaming-service page, and on any
+    /// width a streaming-service folder is; it draws its own back button and logo, so the native bar is hidden.
     private var isTvServicePage: Bool {
-        guard wrapper.route is FolderDetailRoute else { return false }
+        guard let folderRoute = wrapper.route as? FolderDetailRoute else { return false }
+        // Phones too: streaming-service folders draw the phone-sized service page with its own header.
+        if IguaniServiceRoutesKt.iguaniIsServiceFolder(
+            collectionId: folderRoute.collectionId,
+            folderId: folderRoute.folderId,
+            title: folderRoute.title ?? ""
+        ) {
+            return true
+        }
         let width = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }

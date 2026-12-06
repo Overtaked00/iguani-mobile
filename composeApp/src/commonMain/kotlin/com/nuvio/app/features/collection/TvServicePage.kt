@@ -128,6 +128,19 @@ private const val MaxServicePills = 5
 
 private val ServiceSidePadding: Dp = TvHomeSectionPadding
 
+/**
+ * iGuani phone (portrait, < 840 dp): the same page drawn at phone sizes. The wide page's TV dp are scaled
+ * up for a big window; on a phone the header, pills, Top 10 posters and rows use phone sizes and Home's
+ * phone poster rows instead.
+ */
+private val LocalServiceCompact = androidx.compose.runtime.compositionLocalOf { false }
+
+/** Phone side padding (Home's phone rows use 16). */
+private val CompactSidePadding: Dp = 16.dp
+
+@Composable
+private fun sidePadding(): Dp = if (LocalServiceCompact.current) CompactSidePadding else ServiceSidePadding
+
 @Composable
 internal fun TvServicePage(
     uiState: FolderDetailUiState,
@@ -153,13 +166,15 @@ internal fun TvServicePage(
     }
     var browsing by rememberSaveable(folder.id) { mutableStateOf(true) }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(serviceBackground(serviceId) ?: TvLook.Background),
     ) {
+      val compact = maxWidth < TvLook.MinWidth
+      androidx.compose.runtime.CompositionLocalProvider(LocalServiceCompact provides compact) {
         if (serviceId != null) ServiceSeasonBackground(season)
-        Column(modifier = Modifier.fillMaxSize().padding(top = statusBarTop + TvLook.dp(12f))) {
+        Column(modifier = Modifier.fillMaxSize().padding(top = statusBarTop + if (compact) 4.dp else TvLook.dp(12f))) {
             ServiceHeader(
                 title = folder.title,
                 logoUrl = folder.titleLogoUrl?.takeIf { it.isNotBlank() },
@@ -170,8 +185,8 @@ internal fun TvServicePage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = ServiceSidePadding, vertical = TvLook.dp(4f)),
-                horizontalArrangement = Arrangement.spacedBy(TvLook.dp(10f)),
+                    .padding(horizontal = sidePadding(), vertical = if (compact) 6.dp else TvLook.dp(4f)),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else TvLook.dp(10f)),
             ) {
                 ServicePill("Browse", selected = browsing, brand = brand) { browsing = true }
                 pills.forEach { (index, tab) ->
@@ -207,6 +222,7 @@ internal fun TvServicePage(
         if (serviceId != null) {
             TvSeasonalEffects(ready = !uiState.isLoading, active = true, modifier = Modifier.fillMaxSize(), startDelayMs = 1_200L)
         }
+      }
     }
 }
 
@@ -255,12 +271,13 @@ private fun ServiceHeader(
     coverUrl: String?,
     onBack: () -> Unit,
 ) {
+    val compact = LocalServiceCompact.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = ServiceSidePadding - TvLook.dp(4f), end = ServiceSidePadding)
-            .padding(vertical = TvLook.dp(8f))
-            .height(TvLook.dp(56f)),
+            .padding(start = sidePadding() - if (compact) 4.dp else TvLook.dp(4f), end = sidePadding())
+            .padding(vertical = if (compact) 6.dp else TvLook.dp(8f))
+            .height(if (compact) 48.dp else TvLook.dp(56f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The TV goes back with the remote; here a round back button sits before the logo.
@@ -268,7 +285,7 @@ private fun ServiceHeader(
         val backHovered by backInteraction.collectIsHoveredAsState()
         Box(
             modifier = Modifier
-                .size(TvLook.dp(40f))
+                .size(if (compact) 40.dp else TvLook.dp(40f))
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = if (backHovered) 0.28f else 0.12f))
                 .hoverable(backInteraction)
@@ -279,16 +296,20 @@ private fun ServiceHeader(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "Back",
                 tint = Color.White,
-                modifier = Modifier.size(TvLook.dp(22f)),
+                modifier = Modifier.size(if (compact) 22.dp else TvLook.dp(22f)),
             )
         }
-        Spacer(Modifier.width(TvLook.dp(16f)))
+        Spacer(Modifier.width(if (compact) 14.dp else TvLook.dp(16f)))
         if (logoUrl != null) {
             // A streaming service shows only its clean logo (the red NETFLIX wordmark), left-aligned.
             AsyncImage(
                 model = logoUrl,
                 contentDescription = title,
-                modifier = Modifier.height(TvLook.dp(56f)).widthIn(max = TvLook.dp(360f)),
+                modifier = if (compact) {
+                    Modifier.height(44.dp).widthIn(max = 220.dp)
+                } else {
+                    Modifier.height(TvLook.dp(56f)).widthIn(max = TvLook.dp(360f))
+                },
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.CenterStart,
             )
@@ -306,7 +327,7 @@ private fun ServiceHeader(
             }
             Text(
                 text = title,
-                style = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold),
+                style = TextStyle(fontSize = if (compact) 24.sp else 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
                 color = TvLook.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -329,11 +350,18 @@ private fun ServicePill(label: String, selected: Boolean, brand: Color?, onClick
                 scaleX = scale
                 scaleY = scale
             }
-            .size(width = TvLook.dp(190f), height = TvLook.dp(46f))
+            .then(
+                if (LocalServiceCompact.current) {
+                    // Phone: hug the label (Netflix / Max category chips), at least a comfortable tap size.
+                    Modifier.height(38.dp).widthIn(min = 92.dp)
+                } else {
+                    Modifier.size(width = TvLook.dp(190f), height = TvLook.dp(46f))
+                },
+            )
             .clip(shape)
             .background(if (selected) accent else Color.Transparent)
             .border(
-                width = TvLook.dp(2f),
+                width = if (LocalServiceCompact.current) 1.5.dp else TvLook.dp(2f),
                 color = when {
                     hovered -> Color.White
                     selected -> accent
@@ -347,11 +375,15 @@ private fun ServicePill(label: String, selected: Boolean, brand: Color?, onClick
     ) {
         Text(
             text = label,
-            style = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(
+                fontSize = if (LocalServiceCompact.current) 14.sp else 16.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (LocalServiceCompact.current) FontWeight.SemiBold else FontWeight.Medium,
+            ),
             color = if (selected && accent.luminance() > 0.5f) Color.Black else Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = TvLook.dp(14f)),
+            modifier = Modifier.padding(horizontal = if (LocalServiceCompact.current) 18.dp else TvLook.dp(14f)),
         )
     }
 }
@@ -393,6 +425,8 @@ private fun ServiceBrowseRows(
         return
     }
 
+    val compact = LocalServiceCompact.current
+    val side = sidePadding()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val cwLayout = rememberContinueWatchingLayout(maxWidth.value, posterCardStyle)
         // Rows load at different times (Continue Watching and Top 10 often after the categories). A lazy
@@ -412,8 +446,13 @@ private fun ServiceBrowseRows(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = TvLook.dp(16f), bottom = TvLook.dp(48f)),
-            verticalArrangement = Arrangement.spacedBy(TvLook.dp(26f)),
+            // Phone: the last row scrolls clear of the floating tab bar / home indicator.
+            contentPadding = if (compact) {
+                PaddingValues(top = 12.dp, bottom = 120.dp)
+            } else {
+                PaddingValues(top = TvLook.dp(16f), bottom = TvLook.dp(48f))
+            },
+            verticalArrangement = Arrangement.spacedBy(if (compact) 22.dp else TvLook.dp(26f)),
         ) {
             items(sections, key = { it.key }) { section ->
                 val tab = tabsByKey[section.key]
@@ -431,7 +470,7 @@ private fun ServiceBrowseRows(
                             useEpisodeThumbnails = cwPreferences.useEpisodeThumbnails,
                             blurNextUp = cwPreferences.blurNextUp,
                             title = "Continue Watching",
-                            sectionPadding = ServiceSidePadding,
+                            sectionPadding = side,
                             layout = cwLayout,
                             onItemClick = onContinueWatchingClick,
                             onItemLongPress = onContinueWatchingLongPress,
@@ -451,7 +490,20 @@ private fun ServiceBrowseRows(
                             !section.title.startsWith("Current Season") &&
                             !section.title.startsWith("Upcoming Season")
                         ) section.copy(title = serviceTabLabel(section.title)) else section
-                        TvHomeCatalogRow(
+                        if (compact) {
+                            com.nuvio.app.features.home.components.HomeCatalogRowSection(
+                                section = shown,
+                                entries = section.items.take(18),
+                                watchedKeys = watchedKeys,
+                                sectionPadding = side,
+                                onViewAllClick = if (section.canOpenCatalog(18)) {
+                                    { onCatalogClick(section) }
+                                } else {
+                                    null
+                                },
+                                onPosterClick = onPosterClick,
+                            )
+                        } else TvHomeCatalogRow(
                             section = shown,
                             entries = section.items.take(18),
                             sectionPadding = ServiceSidePadding,
@@ -482,21 +534,28 @@ private fun ServiceTopTenRow(
     numberColor: Color,
     onPosterClick: (MetaPreview) -> Unit,
 ) {
-    val posterWidth = TvLook.dp(120f)
-    val posterHeight = TvLook.dp(180f)
+    val compact = LocalServiceCompact.current
+    val side = sidePadding()
+    // Phone: ~2.4 number+poster pairs on screen, like Netflix's iPhone Top 10 row.
+    val posterWidth = if (compact) 104.dp else TvLook.dp(120f)
+    val posterHeight = if (compact) 156.dp else TvLook.dp(180f)
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
             // TV: headlineSmall (regular weight) for Top 10 titles, headlineMedium for the other rows.
-            style = TextStyle(fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal),
+            style = if (compact) {
+                TextStyle(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                TextStyle(fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal)
+            },
             color = TvLook.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = ServiceSidePadding, end = ServiceSidePadding, bottom = TvLook.dp(12f)),
+            modifier = Modifier.padding(start = side, end = side, bottom = if (compact) 10.dp else TvLook.dp(12f)),
         )
         LazyRow(
-            contentPadding = PaddingValues(horizontal = ServiceSidePadding, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(TvLook.dp(4f)),
+            contentPadding = PaddingValues(horizontal = side, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else TvLook.dp(4f)),
         ) {
             itemsIndexed(items.take(10), key = { index, item -> "${item.stableKey()}_$index" }) { index, item ->
                 val interaction = remember { MutableInteractionSource() }
@@ -506,9 +565,10 @@ private fun ServiceTopTenRow(
                         RankNumber(
                             text = "${index + 1}",
                             color = numberColor,
-                            modifier = Modifier.offset(x = TvLook.dp(16f)),
+                            fontScale = if (compact) posterHeight / TvLook.dp(180f) else 1f,
+                            modifier = Modifier.offset(x = if (compact) 12.dp else TvLook.dp(16f)),
                         )
-                        val shape = RoundedCornerShape(TvLook.dp(10f))
+                        val shape = RoundedCornerShape(if (compact) 8.dp else TvLook.dp(10f))
                         Box(
                             modifier = Modifier
                                 .size(posterWidth, posterHeight)
@@ -532,7 +592,11 @@ private fun ServiceTopTenRow(
                     }
                     Text(
                         text = item.name,
-                        style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+                        style = TextStyle(
+                            fontSize = if (compact) 13.sp else 15.sp,
+                            lineHeight = if (compact) 17.sp else 20.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                         color = if (hovered) TvLook.TextPrimary else TvLook.TextSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -552,15 +616,15 @@ private fun ServiceTopTenRow(
  * the digits' height so the number's foot sits on the poster's bottom edge.
  */
 @Composable
-private fun RankNumber(text: String, color: Color, modifier: Modifier = Modifier) {
+private fun RankNumber(text: String, color: Color, modifier: Modifier = Modifier, fontScale: Float = 1f) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val fontSize = 150f * TvLook.Scale
+    val fontSize = 150f * TvLook.Scale * fontScale
     val style = remember(fontSize) {
         TextStyle(fontSize = fontSize.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.06).em)
     }
     val layout = remember(text, style, density) { measurer.measure(text, style) }
-    val strokePx = with(density) { TvLook.dp(2.5f).toPx() }
+    val strokePx = with(density) { (TvLook.dp(2.5f) * fontScale.coerceAtLeast(0.8f)).toPx() }
     // The TV crops the number to its outline; system digits are tabular, so the text box of "1" is as
     // wide as "8". Find the drawn ink once (draw into a small bitmap, scan its columns) and crop to it.
     val ink = remember(layout) { inkColumns(layout) }
@@ -634,6 +698,24 @@ private fun ServiceCategoryGrid(
         }
         tab.error != null && tab.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(text = tab.error, color = TvLook.TextSecondary, textAlign = TextAlign.Center)
+        }
+        LocalServiceCompact.current -> LazyVerticalGrid(
+            // Phone: three posters across, like Search's Discover grid.
+            columns = GridCells.Fixed(3),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = CompactSidePadding, end = CompactSidePadding, top = 12.dp, bottom = 120.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(tab.items, key = { it.stableKey() }) { item ->
+                com.nuvio.app.features.home.components.HomePosterCard(
+                    item = item,
+                    isWatched = WatchingState.isPosterWatched(watchedKeys = watchedKeys, item = item),
+                    onClick = { onPosterClick(item) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         else -> LazyVerticalGrid(
             columns = GridCells.Adaptive(153.dp),

@@ -109,8 +109,10 @@ fun FolderDetailScreen(
             .distinctUntilChanged()
             .collect { FolderDetailRepository.retryUnresolvedAddonTabs() }
     }
-    // iGuani: wide windows (iPad landscape, Mac) get the TV's streaming-service page.
-    if (com.nuvio.app.core.ui.rememberTvLook() && folder != null && uiState.viewMode != FolderViewMode.TABBED_GRID) {
+    // iGuani: wide windows (iPad landscape, Mac) get the TV's streaming-service page; phones get it too for
+    // streaming services (svc-*), drawn at phone sizes (TvServicePage switches below 840 dp).
+    val isServiceFolder = folder != null && serviceIdFor(folder.id, folder.title) != null
+    if ((com.nuvio.app.core.ui.rememberTvLook() || isServiceFolder) && folder != null && uiState.viewMode != FolderViewMode.TABBED_GRID) {
         TvServicePage(
             uiState = uiState,
             watchedKeys = watchedUiState.watchedKeys,
