@@ -20,6 +20,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.4-ig22",
+          "buildVersion": "1022",
+          "date": "2026-12-06T04:15:26Z",
+          "localizedDescription": "iGuani build 22 (29ff386).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-22/iguani.ipa",
+          "size": 91031910,
+          "sha256": "6c93ff419cbd05e9f734891b76c8e2270be31b4f1dbce7ab17625234cc3a3dd9",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.4-ig21",
           "buildVersion": "1021",
           "date": "2026-12-06T02:30:28Z",
