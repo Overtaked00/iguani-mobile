@@ -5,6 +5,8 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.sync.putSyncOriginClientId
+import com.nuvio.app.features.iguani.IguaniPlatform
+import com.nuvio.app.features.iguani.livetv.LiveTvStore
 import com.nuvio.app.features.profiles.ProfileRepository
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
@@ -20,24 +22,26 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Shares Sports "My teams" and game reminders with the iGuani TV app.
+ * Shares Sports "My teams" / game reminders and Live TV favourites / reminders / recent channels with the iGuani TV app.
  *
  * The TV keeps them in its own profile settings blob (platform "tv") under `features.iguani_data` (see the TV's
- * IGuaniLocalSync / ProfileSettingsSyncService). This reads that blob, merges the sports groups item by item
- * (newest decision wins, see [SportsStore.mergeRemote]) and, when the account copy is missing something the phone
- * has, writes the same blob back with ONLY `features.iguani_data.sets.sports.*` changed; every other key (the TV's
- * settings, Live TV favourites, reminders…) is sent back exactly as it was read.
+ * IGuaniLocalSync / ProfileSettingsSyncService). This reads that blob, merges the sports groups and the Live TV keys
+ * item by item (newest decision wins, see [SportsStore.mergeRemote] and LiveTvSync) and, when the account copy is
+ * missing something the phone has, writes the same blob back with ONLY the keys this app owns changed
+ * (`sets.sports.*`, `sets.live.fav`, `sets.live.rem`, `remData`, `vals.live.recent`, see [IguaniBlob]); every other
+ * key (the TV's settings, other iGuani values…) is sent back exactly as it was read.
  *
- * Nothing is written when the account has no TV blob yet (then the lists stay on this device until a TV syncs).
+ * Runs on start and on every profile switch (ProfileRepository.selectProfile), on the Sports page and after local
+ * edits. Nothing is written when the account has no TV blob yet, and never from a Debug binary
+ * ([IguaniPlatform.isDebugBuild]: the simulator / test runs only pull and merge locally).
  */
 internal object IguaniDataSync {
     private const val TV_PLATFORM = "tv"
-    private const val FEATURE = "iguani_data"
+    private const val FEATURE = IguaniBlob.FEATURE
     private const val PUSH_DEBOUNCE_MS = 1_500L
 
     private val log = Logger.withTag("IguaniDataSync")
@@ -68,19 +72,26 @@ internal object IguaniDataSync {
             val profile = ProfileRepository.activeProfileId
             runCatching {
                 val blob = withContext(Dispatchers.Default) { pull(profile) } ?: return@runCatching
+                if (blob.isEmpty()) return@runCatching // no TV settings yet: nothing to merge with, nothing written
                 if (ProfileRepository.activeProfileId != profile) return@runCatching
                 val features = blob["features"] as? JsonObject ?: JsonObject(emptyMap())
                 val data = features[FEATURE] as? JsonObject
                 val remoteSets = data?.get("sets") as? JsonObject
-                val (mergedGroups, needsPush) = withContext(Dispatchers.Main) { SportsStore.mergeRemote(remoteSets) }
-                if (!needsPush) return@runCatching
-                val newSets = JsonObject((remoteSets ?: JsonObject(emptyMap())) + mergedGroups)
-                val newData = JsonObject((data ?: JsonObject(mapOf("v" to JsonPrimitive(1)))) + ("sets" to newSets))
-                val newFeatures = JsonObject(features + (FEATURE to newData))
-                val newBlob = JsonObject(blob + ("features" to newFeatures))
+                val (mergedGroups, sportsPush) = withContext(Dispatchers.Main) { SportsStore.mergeRemote(remoteSets) }
+                val live = withContext(Dispatchers.Main) { LiveTvStore.mergeRemote(data) }
+                if (!sportsPush && !live.needsPush) return@runCatching
+                val newBlob = IguaniBlob.withMerged(
+                    blob = blob,
+                    sportsGroups = mergedGroups.takeIf { sportsPush },
+                    live = live.merged.takeIf { live.needsPush },
+                ) ?: return@runCatching
+                if (IguaniPlatform.isDebugBuild) {
+                    log.i { "debug build: merged iGuani data locally for profile $profile, push skipped" }
+                    return@runCatching
+                }
                 withContext(Dispatchers.Default) { push(profile, newBlob) }
-                log.i { "pushed iGuani sports data for profile $profile" }
-            }.onFailure { log.w { "iGuani sports sync failed: ${it.message}" } }
+                log.i { "pushed iGuani data for profile $profile (sports=$sportsPush live=${live.needsPush})" }
+            }.onFailure { log.w { "iGuani data sync failed: ${it.message}" } }
         }
     }
 
