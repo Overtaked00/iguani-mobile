@@ -216,6 +216,8 @@ object ProfileRepository {
         DownloadsRepository.onProfileChanged()
         ServerRepository.onProfileChanged()
         ProfileSettingsSync.onProfileChanged()
+        // iGuani: pull + merge the TV's Sports / Live TV data for this profile (start and every switch)
+        com.nuvio.app.features.iguani.sports.IguaniDataSync.syncSoon()
     }
 
     suspend fun pushProfiles(profiles: List<ProfilePushPayload>) {

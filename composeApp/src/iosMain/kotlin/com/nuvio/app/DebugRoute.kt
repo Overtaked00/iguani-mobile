@@ -32,6 +32,8 @@ import platform.Foundation.NSUserDefaults
  *        player[:<http(s) url>]   plays a public test video (default Apple BipBop HLS) in the real
  *                                  player under DebugPlaybackSandbox: no watch progress, add-on events
  *                                  or scrobbles reach the signed-in account.
+ *        livetest:<url>|<url>…   a fake live channel whose links are these URLs, starting on the first: shows the
+ *                                  Live TV auto-switch on a dead or stalling test link. Same sandbox as player:.
  *
  * Only Debug binaries read it (Platform.isDebugBinary here, #if DEBUG on the Swift side). With a spec set
  * and no account on the device, it does what "Continue Without Account" does (a local anonymous id).
@@ -104,6 +106,7 @@ fun debugRouteTarget(): AppRoute? {
         }
         "folder", "service", "collection" -> debugFolderRoute(parts.drop(1))
         "player" -> debugPlayerRoute(spec.substringAfter(':', "").trim())
+        "livetest" -> debugLiveTestRoute(spec.substringAfter(':', "").trim())
         else -> null
     }
 }
@@ -146,4 +149,32 @@ private fun debugPlayerRoute(url: String): AppRoute {
         )
     )
     return PlayerRoute(launchId = launchId, title = "Apple BipBop")
+}
+
+/** Debug only: a live channel (auto-switch on) whose links are [urls] split on '|'; nothing reaches the account. */
+private fun debugLiveTestRoute(urls: String): AppRoute? {
+    val links = urls.split('|').map(String::trim).filter { it.startsWith("http") }
+    if (links.isEmpty()) return null
+    com.nuvio.app.features.player.IguaniDebugLaunch.liveLinks = links
+    val first = com.nuvio.app.features.streams.StreamItem(
+        name = "Test link 1",
+        url = links.first(),
+        addonName = "iGuani debug",
+        addonId = "iguani-debug",
+    )
+    val launchId = PlayerLaunchStore.put(
+        PlayerLaunch(
+            profileId = DebugPlaybackSandbox.ProfileId,
+            title = "Live auto-switch test",
+            sourceUrl = links.first(),
+            streamTitle = "Test link 1",
+            providerName = "iGuani debug",
+            contentType = "tv",
+            videoId = DebugPlaybackSandbox.LiveVideoId,
+            parentMetaId = DebugPlaybackSandbox.ParentMetaId,
+            parentMetaType = "tv",
+            stream = first,
+        )
+    )
+    return PlayerRoute(launchId = launchId, title = "Live auto-switch test")
 }

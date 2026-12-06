@@ -6,6 +6,7 @@ import platform.Foundation.NSUserDefaults
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.localTimeZone
 import platform.Foundation.timeIntervalSince1970
+import kotlin.experimental.ExperimentalNativeApi
 
 internal actual object IguaniPlatform {
     private fun date(atMs: Long): NSDate = NSDate.dateWithTimeIntervalSince1970(atMs.toDouble() / 1_000.0)
@@ -25,4 +26,7 @@ internal actual object IguaniPlatform {
     actual fun saveString(key: String, value: String) {
         NSUserDefaults.standardUserDefaults.setObject(value, forKey = key)
     }
+
+    @OptIn(ExperimentalNativeApi::class)
+    actual val isDebugBuild: Boolean = kotlin.native.Platform.isDebugBinary
 }

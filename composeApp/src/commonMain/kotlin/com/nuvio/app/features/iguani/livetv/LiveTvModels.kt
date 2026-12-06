@@ -103,6 +103,16 @@ internal object LiveTvSession {
 
     fun channel(id: String?): LiveChannel? = channels.firstOrNull { it.id == id }
 
+    /** The last tune's links per channel (tune order), so the auto-switch needn't search again. */
+    private val tunedLinks = HashMap<String, List<com.nuvio.app.features.streams.StreamItem>>()
+
+    fun rememberLinks(channelId: String, links: List<com.nuvio.app.features.streams.StreamItem>) {
+        if (links.isNotEmpty()) tunedLinks[channelId] = links
+    }
+
+    fun linksFor(channelId: String?): List<com.nuvio.app.features.streams.StreamItem> =
+        channelId?.let { tunedLinks[it] }.orEmpty()
+
     /** The channel [delta] places from [fromId] in the surfing list (wraps around). */
     fun neighbour(fromId: String, delta: Int): LiveChannel? {
         val list = channels

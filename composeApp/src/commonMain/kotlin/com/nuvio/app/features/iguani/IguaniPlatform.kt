@@ -20,4 +20,10 @@ internal expect object IguaniPlatform {
     fun loadString(key: String): String?
 
     fun saveString(key: String, value: String)
+
+    /**
+     * True in Debug binaries (the simulator loop, local runs). iGuani's account sync only reads and merges locally
+     * then: nothing is written to the signed-in account from a debug or test run.
+     */
+    val isDebugBuild: Boolean
 }

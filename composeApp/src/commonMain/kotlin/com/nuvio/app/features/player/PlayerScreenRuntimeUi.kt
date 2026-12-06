@@ -261,9 +261,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                             shouldPlay = false
                             controlsVisible = !playerControlsLocked
                         }
+                        onLiveAutoSwitchSnapshot(snapshot)
                     },
                     onError = { message ->
                         if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
+                        // iGuani: a live game / channel moves to its next link (never films or episodes)
+                        if (message != null && tryLiveLinkSwitchAfterError(message)) {
+                            return@PlatformPlayerSurface
+                        }
                         if (message != null && tryRefreshExpiredLinkAfterError(message)) {
                             return@PlatformPlayerSurface
                         }

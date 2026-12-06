@@ -242,6 +242,11 @@ internal class PlayerScreenRuntime(
     /** Automatic Usenet fallback of the release playing now, from the stream screen or a source switch. */
     var usenetFallbackSession: UsenetFallbackSession? = null
     var usenetFallbackJob: Job? = null
+    /** iGuani Live TV auto-switch (live games / channels only, see PlayerScreenRuntimeLiveAutoSwitch.kt). */
+    val liveStallWatchdog = com.nuvio.app.features.iguani.livetv.LiveStallWatchdog()
+    var liveSwitchJob: Job? = null
+    /** Links that failed outright in this tune; never switched back to. */
+    val liveDeadUrls = mutableSetOf<String>()
 
     var showAudioModal by mutableStateOf(false)
     var showSubtitleModal by mutableStateOf(false)

@@ -362,7 +362,24 @@ internal fun PlayerControlsShell(
                         },
                         chapters = chapters,
                     )
+                    val tvLookTime = com.nuvio.app.core.ui.rememberTvLook()
+                    if (tvLookTime) {
+                        // TV layout: elapsed on the left, "-remaining" on the right, under the bar.
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = PlayerTimelineContentInset).padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val timeStyle = MaterialTheme.nuvioTypeScale.bodyMd.copy(fontSize = (metrics.timeSize.value + 2).sp)
+                            Text(formatPlaybackTime(displayedPositionMs), style = timeStyle, color = Color.White.copy(alpha = 0.9f), maxLines = 1)
+                            Text(
+                                formatPlaybackRuntime(displayedPositionMs, playbackSnapshot.durationMs, true),
+                                style = timeStyle, color = Color.White.copy(alpha = 0.9f), maxLines = 1,
+                            )
+                        }
+                    }
                     PlayerControlActions(
+                        showRuntime = !tvLookTime,
                         playbackSnapshot = playbackSnapshot,
                         displayedPositionMs = displayedPositionMs,
                         showRemainingTime = showRemainingTime,
