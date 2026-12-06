@@ -124,6 +124,8 @@ if [[ "${IGUANI_SIM_NO_BUILD:-0}" != "1" ]]; then
     fi
     log "Build finished in $(( $(date +%s) - build_start ))s"
     xcrun simctl install "${udid}" "${app_path}"
+    # Each reinstall leaves the previous app (~70 MB) in containermanagerd's trash; empty it.
+    rm -rf "${HOME}/Library/Developer/CoreSimulator/Devices/${udid}/data/Library/Caches/com.apple.containermanagerd/Dead/"temp.* 2>/dev/null || true
 fi
 
 # --- Launch with the route ---
@@ -164,7 +166,12 @@ height="$(sips -g pixelHeight "${scratch}/shot.png" | awk '/pixelHeight/ {print 
 # A portrait capture stays as the panel reads (an iPhone's native panel is already upright); turn it back
 # only if some device reports a landscape-native panel.
 if [[ "${orientation}" == landscape* && "${height}" -gt "${width}" ]]; then
-    sips -r 90 "${scratch}/shot.png" >/dev/null
+    # The window is turned to landscapeRight; an iPad's capture reads upright after +90, an iPhone's after -90.
+    if [[ "${device_name}" == *iPhone* ]]; then
+        sips -r 270 "${scratch}/shot.png" >/dev/null
+    else
+        sips -r 90 "${scratch}/shot.png" >/dev/null
+    fi
 elif [[ "${orientation}" == portrait* && "${width}" -gt "${height}" ]]; then
     sips -r 270 "${scratch}/shot.png" >/dev/null
 fi

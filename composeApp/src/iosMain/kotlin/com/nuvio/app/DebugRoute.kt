@@ -109,6 +109,7 @@ private fun debugGuestSeed() {
                 id = "svc-$id",
                 title = title,
                 coverImageUrl = "https://image.tmdb.org/t/p/w500$logo",
+                titleLogoUrl = "https://image.tmdb.org/t/p/w500$logo",
                 tileShape = "landscape",
                 sources = listOf(
                     com.nuvio.app.features.collection.CollectionSource(
