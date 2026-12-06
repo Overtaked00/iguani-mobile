@@ -71,9 +71,73 @@ fun debugRoutePrepare() {
         else -> null
     }
     DebugIguaniPage.sidebarExpanded = spec.lowercase() == "sidebar"
-    if (AuthStorage.loadAnonymousUserId() != null) return
+    if (AuthStorage.loadAnonymousUserId() == null && !AuthStorage.loadFlag("had_account_session")) {
+        AuthStorage.saveAnonymousUserId(Uuid.random().toString())
+    }
+    debugGuestSeed()
+}
+
+private const val DEBUG_GUEST_SEED_KEY = "IGUANI_DEBUG_GUEST_SEED"
+
+/**
+ * Debug screenshot loop only: give a guest (no account) simulator something to show. Installs the public
+ * Cinemeta add-on and a local "Streaming Services" collection (TMDB network sources) into THIS device's
+ * local storage, and only when every guard holds:
+ *   - a Debug binary,
+ *   - IGUANI_DEBUG_GUEST_SEED=1 in the launch environment (scripts/sim-shot.sh passes it for iPhone sims only),
+ *   - the device is in guest mode (a local anonymous id) and has never had an account session,
+ *   - the local lists are still empty (it never replaces anything).
+ * Guest state never syncs (AddonRepository / CollectionSyncService push only for signed-in, non-anonymous users).
+ */
+@OptIn(ExperimentalNativeApi::class)
+private fun debugGuestSeed() {
+    if (!kotlin.native.Platform.isDebugBinary) return
+    if ((NSProcessInfo.processInfo.environment[DEBUG_GUEST_SEED_KEY] as? String)?.trim() != "1") return
+    if (AuthStorage.loadAnonymousUserId() == null) return
     if (AuthStorage.loadFlag("had_account_session")) return
-    AuthStorage.saveAnonymousUserId(Uuid.random().toString())
+    val profileId = 1
+    if (com.nuvio.app.features.addons.AddonStorage.loadInstalledAddonUrls(profileId).isEmpty()) {
+        com.nuvio.app.features.addons.AddonStorage.saveInstalledAddonUrls(
+            profileId,
+            listOf("https://v3-cinemeta.strem.io/manifest.json"),
+        )
+        println("IGUANI_DEBUG_GUEST_SEED: installed Cinemeta locally (guest)")
+    }
+    if (com.nuvio.app.features.collection.CollectionStorage.loadPayload().isNullOrBlank()) {
+        fun service(id: String, title: String, network: Int, logo: String) =
+            com.nuvio.app.features.collection.CollectionFolder(
+                id = "svc-$id",
+                title = title,
+                coverImageUrl = "https://image.tmdb.org/t/p/w500$logo",
+                tileShape = "landscape",
+                sources = listOf(
+                    com.nuvio.app.features.collection.CollectionSource(
+                        provider = "tmdb",
+                        tmdbSourceType = "NETWORK",
+                        title = "Popular on $title",
+                        tmdbId = network,
+                        mediaType = "tv",
+                        sortBy = "popularity.desc",
+                    ),
+                ),
+            )
+        val collection = com.nuvio.app.features.collection.Collection(
+            id = "debug-streaming-services",
+            title = "Streaming Services",
+            viewMode = "ROWS",
+            folders = listOf(
+                service("netflix", "Netflix", 213, "/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"),
+                service("disney", "Disney+", 2739, "/1edZOYAfoyZyZ3rklNSiUpXX30Q.png"),
+                service("max", "Max", 3186, "/nmU0UMDJB3dRRQSTUqawzF2Od1a.png"),
+                service("prime", "Prime Video", 1024, "/w7HfLNm9CWwRmAMU58udl2L7We7.png"),
+                service("apple", "Apple TV+", 2552, "/bngHRFi794mnMq34gfVcm9nDxN1.png"),
+                service("hulu", "Hulu", 453, "/pqUTCleNUiTLAVlelGxUgWn1ELh.png"),
+            ),
+        )
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        com.nuvio.app.features.collection.CollectionStorage.savePayload(json.encodeToString(listOf(collection)))
+        println("IGUANI_DEBUG_GUEST_SEED: saved a local Streaming Services collection (guest)")
+    }
 }
 
 

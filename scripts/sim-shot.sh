@@ -8,10 +8,11 @@
 #   details:movie:603 | details:series:1399 | folder:netflix | folder:<collectionId>:<folderId>
 #
 # Steps: incremental Debug build for the simulator (Gradle + Xcode only redo what changed), install, launch
-# with the route, wait until the screen stops changing, save a landscape PNG.
+# with the route, wait until the screen stops changing, save the PNG upright in the requested orientation.
 #
 # Environment knobs:
-#   IGUANI_SIM_DEVICE       simulator name (default "iGuani iPad Pro 13"; created if missing)
+#   IGUANI_SIM_DEVICE       simulator name (default "iGuani iPad Pro 13"; created if missing, as an iPhone 17 Pro
+#                           when the name says "iPhone 17 Pro", else an iPad Pro 13). iPhone sims get the guest seed.
 #   IGUANI_SIM_ORIENTATION  landscape (default) | portrait
 #   IGUANI_SIM_NO_BUILD=1   skip the build, reuse the installed app
 #   IGUANI_SIM_SETTLE       max seconds to wait for the screen to settle (default 40)
@@ -77,7 +78,14 @@ import json, sys
 ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
 print(ios[-1]["identifier"] if ios else "")')"
     [[ -n "${runtime}" ]] || { log "No iOS simulator runtime installed."; exit 1; }
-    udid="$(xcrun simctl create "${device_name}" com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB "${runtime}")"
+    # The device type follows the name: "... iPhone 17 Pro" -> iPhone-17-Pro, anything else -> iPad Pro 13.
+    case "${device_name}" in
+        *"iPhone 17 Pro Max"*) device_type=com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max ;;
+        *"iPhone 17 Pro"*) device_type=com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro ;;
+        *"iPhone 17"*) device_type=com.apple.CoreSimulator.SimDeviceType.iPhone-17 ;;
+        *) device_type=com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB ;;
+    esac
+    udid="$(xcrun simctl create "${device_name}" "${device_type}" "${runtime}")"
     log "Created simulator ${device_name} (${udid})"
 fi
 if ! xcrun simctl list devices | grep -q "${udid}) (Booted)"; then
@@ -121,8 +129,13 @@ fi
 # --- Launch with the route ---
 xcrun simctl terminate "${udid}" "${bundle_id}" >/dev/null 2>&1 || true
 log "Launching route '${route}' (${orientation})"
+# Guest content seed (Cinemeta + a local Streaming Services collection, see DebugRoute.kt): iPhone sims only,
+# which are never signed in. The signed-in iPad sim never gets it; the app also refuses it for any account session.
+guest_seed=0
+[[ "${device_name}" == *iPhone* ]] && guest_seed=1
 SIMCTL_CHILD_IGUANI_DEBUG_ROUTE="${route}" \
 SIMCTL_CHILD_IGUANI_DEBUG_ORIENTATION="${orientation}" \
+SIMCTL_CHILD_IGUANI_DEBUG_GUEST_SEED="${guest_seed}" \
     xcrun simctl launch "${udid}" "${bundle_id}" >/dev/null
 
 # --- Wait until two screenshots in a row are identical, then keep the last one ---
@@ -148,8 +161,12 @@ done
 # simctl captures the panel in its native portrait orientation; turn it so the image reads in landscape.
 width="$(sips -g pixelWidth "${scratch}/shot.png" | awk '/pixelWidth/ {print $2}')"
 height="$(sips -g pixelHeight "${scratch}/shot.png" | awk '/pixelHeight/ {print $2}')"
+# A portrait capture stays as the panel reads (an iPhone's native panel is already upright); turn it back
+# only if some device reports a landscape-native panel.
 if [[ "${orientation}" == landscape* && "${height}" -gt "${width}" ]]; then
     sips -r 90 "${scratch}/shot.png" >/dev/null
+elif [[ "${orientation}" == portrait* && "${width}" -gt "${height}" ]]; then
+    sips -r 270 "${scratch}/shot.png" >/dev/null
 fi
 mv "${scratch}/shot.png" "${out}"
 log "Saved ${out}"
