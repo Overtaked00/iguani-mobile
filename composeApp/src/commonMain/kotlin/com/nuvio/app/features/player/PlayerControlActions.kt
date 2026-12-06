@@ -112,6 +112,7 @@ internal fun PlayerToolbar(
 
 @Composable
 internal fun PlayerControlActions(
+    showRuntime: Boolean = true,
     playbackSnapshot: PlayerPlaybackSnapshot,
     displayedPositionMs: Long,
     showRemainingTime: Boolean,
@@ -190,7 +191,7 @@ internal fun PlayerControlActions(
                     )
                 }
             }
-            Box(
+            if (showRuntime) Box(
                 modifier = Modifier.height(48.dp).widthIn(min = 48.dp).clickable(
                     role = Role.Button,
                     onClickLabel = stringResource(
