@@ -159,6 +159,12 @@ fun DetailActionButtons(
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                         pinnedAction.onClick()
                     },
+                    onLongClick = pinnedAction.onLongClick?.let { longClick ->
+                        {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            longClick()
+                        }
+                    },
                 )
             }
 
@@ -266,10 +272,20 @@ fun DetailActions(
             onClick = onClick,
         )
     }
+    val saveAction = DetailSecondaryAction(
+        label = stringResource(if (isSaved) Res.string.hero_remove_from_library else Res.string.hero_add_to_library),
+        icon = if (isSaved) Icons.Default.Check else Icons.Default.Add,
+        isActive = isSaved,
+        onClick = onSaveClick,
+        onLongClick = onSaveLongClick,
+    )
+    // iGuani: "My List" (+) sits next to Play like the TV's details hero (and Netflix / Max), instead of
+    // behind the "..." menu. A running shuffle takes the pinned slot and My List goes back in the menu.
+    val pinShuffle = shuffleEnabled && shuffleAction != null
     DetailActionButtons(
         playLabel = if (playEnabled) playLabel else stringResource(Res.string.playback_unavailable),
         playEnabled = playEnabled,
-        pinnedAction = shuffleAction?.takeIf { shuffleEnabled },
+        pinnedAction = if (pinShuffle) shuffleAction else saveAction,
         secondaryActions = buildList {
             if (!shuffleEnabled) shuffleAction?.let(::add)
             add(
@@ -280,15 +296,7 @@ fun DetailActions(
                     onClick = onWatchedClick,
                 ),
             )
-            add(
-                DetailSecondaryAction(
-                    label = stringResource(if (isSaved) Res.string.hero_remove_from_library else Res.string.hero_add_to_library),
-                    icon = if (isSaved) Icons.Default.Check else Icons.Default.Add,
-                    isActive = isSaved,
-                    onClick = onSaveClick,
-                    onLongClick = onSaveLongClick,
-                ),
-            )
+            if (pinShuffle) add(saveAction)
         },
         isTablet = isTablet,
         onPlayClick = onPlayClick,
