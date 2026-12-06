@@ -9,6 +9,9 @@ object DebugPlaybackSandbox {
     const val ProfileId: Int = -7341
     const val ParentMetaId: String = "iguani-debug-player"
 
+    /** Video id of the debug-only `livetest:` route: a live channel whose links are [IguaniDebugLaunch.liveLinks]. */
+    const val LiveVideoId: String = "iguani-debug-player:live"
+
     fun isSandboxed(profileId: Int?, parentMetaId: String?): Boolean =
         profileId == ProfileId || parentMetaId == ParentMetaId
 }
@@ -26,4 +29,10 @@ object IguaniDebugLaunch {
 
     /** Debug route "search:<query>": Search opens with this query typed (nothing is saved to history). */
     var searchQuery: String? = null
+
+    /**
+     * Debug route "livetest:<url>|<url>…": the links of a fake live channel, so the Live TV auto-switch can be
+     * watched on dead / stalling test URLs. Played under [DebugPlaybackSandbox]; nothing reaches the account.
+     */
+    var liveLinks: List<String>? = null
 }

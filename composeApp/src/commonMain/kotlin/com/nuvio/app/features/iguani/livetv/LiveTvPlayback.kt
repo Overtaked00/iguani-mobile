@@ -76,6 +76,7 @@ internal object LiveTvTuner {
         LiveLinkSpeed.measure(channel.id, ordered, count = 3, budgetMs = 2_500L)
         ordered = LiveLinkSpeed.order(channel.id, ordered, pluginOrder = pluginOrder && ordered.firstOrNull() === links.firstOrNull())
         log.i { "${channel.name}: ${ordered.size} links, first=${ordered.firstOrNull()?.let(::liveLinkName)}" }
+        LiveTvSession.rememberLinks(channel.id, ordered)
         return ordered
     }
 
