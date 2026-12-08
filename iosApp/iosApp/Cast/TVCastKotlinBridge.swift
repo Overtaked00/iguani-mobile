@@ -25,7 +25,8 @@ final class PlayerCastHandlerImpl: NSObject, PlayerCastHandler {
             servedFromPhone: request.servedFromPhone,
             hasSeparateAudio: request.hasSeparateAudio,
             isEncrypted: request.isEncrypted,
-            canPickAnotherStream: request.canPickAnotherStream
+            canPickAnotherStream: request.canPickAnotherStream,
+            firstSubtitleActive: request.firstSubtitleActive
         )
         let events = PlayerCastEventsAdapter(callback: callback)
         let present = {

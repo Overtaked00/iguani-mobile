@@ -86,7 +86,7 @@ private fun PlayerScreenRuntime.buildCastRequest(): PlayerCastRequest {
         posterUrl = listOf(poster, background).firstOrNull { !it.isNullOrBlank() }?.trim(),
         resumePositionMs = currentPlaybackPositionMs().coerceAtLeast(0L),
         durationMs = playbackSnapshot.durationMs.coerceAtLeast(0L),
-        subtitles = addonSubtitles.map { sub ->
+        subtitles = castSubtitlesInOrder().map { sub ->
             PlayerCastSubtitle(
                 url = sub.url,
                 name = buildString {
@@ -100,7 +100,19 @@ private fun PlayerScreenRuntime.buildCastRequest(): PlayerCastRequest {
         hasSeparateAudio = !activeSourceAudioUrl.isNullOrBlank(),
         isEncrypted = activeStream?.behaviorHints?.clearKeys != null,
         canPickAnotherStream = activeVideoId != null,
+        firstSubtitleActive = selectedCastSubtitle() != null,
     )
+}
+
+private fun PlayerScreenRuntime.selectedCastSubtitle(): AddonSubtitle? {
+    val key = selectedAddonSubtitleId ?: return null
+    return addonSubtitles.firstOrNull { it.id == key || it.url == key }
+}
+
+/** The subtitle showing here first, so the TV can switch the same one on. */
+private fun PlayerScreenRuntime.castSubtitlesInOrder(): List<AddonSubtitle> {
+    val selected = selectedCastSubtitle() ?: return addonSubtitles
+    return listOf(selected) + addonSubtitles.filter { it !== selected }
 }
 
 private class PlayerScreenCastCallback(
