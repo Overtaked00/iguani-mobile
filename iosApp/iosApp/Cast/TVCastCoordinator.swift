@@ -35,6 +35,7 @@ struct TVCastMedia {
     let hasSeparateAudio: Bool
     let isEncrypted: Bool
     let canPickAnotherStream: Bool
+    var firstSubtitleActive: Bool = false
 }
 
 protocol TVCastEvents: AnyObject {
@@ -284,21 +285,25 @@ final class TVCastCoordinator: NSObject {
             metadata.addImage(GCKImage(url: poster, width: 480, height: 720))
         }
 
-        // The Default Media Receiver shows WebVTT/TTML text tracks only (served with CORS); SRT is skipped.
+        // The Default Media Receiver shows WebVTT/TTML text tracks only (served with CORS). Everything else (mostly
+        // SRT from OpenSubtitles) goes through the iguani-subs worker, which rebuilds it as WebVTT with CORS.
         var tracks: [GCKMediaTrack] = []
         for (index, sub) in media.subtitles.enumerated() {
             let path = URL(string: sub.url)?.path.lowercased() ?? ""
             let contentType: String
+            var trackUrl = sub.url
             if path.hasSuffix(".vtt") || path.hasSuffix(".webvtt") {
                 contentType = "text/vtt"
             } else if path.hasSuffix(".ttml") || path.hasSuffix(".dfxp") {
                 contentType = "application/ttml+xml"
             } else {
-                continue
+                guard let encoded = sub.url.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { continue }
+                trackUrl = "https://iguani-subs.nuvio-cw.workers.dev/vtt?u=\(encoded)"
+                contentType = "text/vtt"
             }
             if let track = GCKMediaTrack(
                 identifier: index + 1,
-                contentIdentifier: sub.url,
+                contentIdentifier: trackUrl,
                 contentType: contentType,
                 type: .text,
                 textSubtype: .subtitles,
@@ -327,6 +332,10 @@ final class TVCastCoordinator: NSObject {
         let request = GCKMediaLoadRequestDataBuilder()
         request.mediaInformation = builder.build()
         request.autoplay = NSNumber(value: true)
+        // Turn on the subtitle that was showing on this device (it is sent first, as track 1).
+        if media.firstSubtitleActive, tracks.first?.identifier == 1 {
+            request.activeTrackIDs = [NSNumber(value: 1)]
+        }
         if media.resumePositionMs > 0 && media.durationMs > 0 {
             request.startTime = TimeInterval(media.resumePositionMs) / 1000
         }

@@ -33,6 +33,8 @@ class PlayerCastRequest(
     val isEncrypted: Boolean,
     /** The player can show its sources list, so "pick another stream" is offered. */
     val canPickAnotherStream: Boolean,
+    /** iGuani: [subtitles]' first entry is the one showing here, so the TV turns it on too. */
+    val firstSubtitleActive: Boolean = false,
 )
 
 /** Called on the main thread by the platform cast UI. */
