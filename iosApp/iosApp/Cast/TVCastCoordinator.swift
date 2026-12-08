@@ -176,7 +176,10 @@ final class TVCastCoordinator: NSObject {
             expanded.setButtonType(.closedCaptions, at: 0)
             expanded.setButtonType(.rewind30Seconds, at: 1)
             expanded.setButtonType(.forward30Seconds, at: 2)
-            expanded.setButtonType(.muteToggle, at: 3)
+            // A Mac has no volume buttons, so the stock mute toggle left no way to change the TV's volume.
+            // This button opens a slider (plus mute) bound to the cast device's volume.
+            expanded.setButtonType(.custom, at: 3)
+            expanded.setCustomButton(TVCastVolumeButton.make(), at: 3)
         }
         let context = GCKCastContext.sharedInstance()
         if !listening {
@@ -585,5 +588,92 @@ final class AirPlayPlaybackViewController: UIViewController {
             onDone(positionMs)
             then?()
         }
+    }
+}
+
+
+// MARK: - Volume
+
+/** The speaker button on the cast screen: opens [TVCastVolumeSheet]. */
+enum TVCastVolumeButton {
+    static func make() -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "speaker.wave.2.fill"), for: .normal)
+        button.tintColor = .white
+        button.accessibilityLabel = "TV volume"
+        button.addAction(UIAction { _ in
+            guard let presenter = TVCastCoordinator.topViewController() else { return }
+            let sheet = TVCastVolumeSheet()
+            sheet.modalPresentationStyle = .formSheet
+            if #available(iOS 15.0, *), let controller = sheet.sheetPresentationController {
+                controller.detents = [.medium()]
+            }
+            presenter.present(sheet, animated: true)
+        }, for: .touchUpInside)
+        return button
+    }
+}
+
+/** A slider and mute switch for the TV's volume, kept in step with the TV by GCKUIDeviceVolumeController. */
+final class TVCastVolumeSheet: UIViewController {
+    private let volume = GCKUIDeviceVolumeController()
+    private let slider = UISlider()
+    private let down = UIButton(type: .system)
+    private let up = UIButton(type: .system)
+    private let mute = UISwitch()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(white: 0.1, alpha: 1)
+
+        let title = UILabel()
+        title.text = "TV volume"
+        title.textColor = .white
+        title.font = .boldSystemFont(ofSize: 18)
+
+        slider.minimumValue = 0
+        slider.maximumValue = 1
+        slider.minimumValueImage = UIImage(systemName: "speaker.fill")
+        slider.maximumValueImage = UIImage(systemName: "speaker.wave.3.fill")
+        slider.tintColor = .white
+        volume.volumeSlider = slider
+
+        down.setTitle("  −  ", for: .normal)
+        up.setTitle("  +  ", for: .normal)
+        for b in [down, up] {
+            b.titleLabel?.font = .boldSystemFont(ofSize: 28)
+            b.tintColor = .white
+        }
+        down.addAction(UIAction { [weak self] _ in self?.volume.volumeDown() }, for: .touchUpInside)
+        up.addAction(UIAction { [weak self] _ in self?.volume.volumeUp() }, for: .touchUpInside)
+
+        volume.muteSwitch = mute
+        let muteLabel = UILabel()
+        muteLabel.text = "Mute"
+        muteLabel.textColor = .white
+        let muteRow = UIStackView(arrangedSubviews: [muteLabel, UIView(), mute])
+        muteRow.axis = .horizontal
+
+        let row = UIStackView(arrangedSubviews: [down, slider, up])
+        row.axis = .horizontal
+        row.spacing = 12
+        row.alignment = .center
+
+        let done = UIButton(type: .system)
+        done.setTitle("Done", for: .normal)
+        done.tintColor = .white
+        done.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
+
+        let stack = UIStackView(arrangedSubviews: [title, row, muteRow, done])
+        stack.axis = .vertical
+        stack.spacing = 24
+        stack.alignment = .fill
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28),
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 28),
+        ])
     }
 }
