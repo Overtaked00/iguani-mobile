@@ -1,5 +1,9 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.debrid.DebridSettingsRepository
+import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.isSelectableForPlayback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -11,7 +15,55 @@ import kotlinx.coroutines.launch
 internal fun PlayerScreenRuntime.castClickHandler(): (() -> Unit)? {
     val handler = PlayerCastRegistry.handler ?: return null
     return {
-        handler.castStream(buildCastRequest(), PlayerScreenCastCallback(this))
+        val current = activeStream
+        if (current != null && current.tvCastRisk() >= TV_SWITCH_RISK && activeVideoId != null) {
+            castFriendlierStreamOrCurrent(handler)
+        } else {
+            handler.castStream(buildCastRequest(), PlayerScreenCastCallback(this))
+        }
+    }
+}
+
+/** Dolby Vision alone scores 10, HEVC/HDR/4K add 1 each; a plain H.264 MKV scores 5 and is cast as is. */
+private const val TV_SWITCH_RISK = 6
+
+/**
+ * iGuani: the stream playing here is one a TV's own player often gets wrong (Dolby Vision turns purple, HDR changes
+ * the brightness, HEVC/4K may not play). Look through this episode's other streams for a plainer one (ideally
+ * 1080p H.264), switch to it and cast that; if there is none, cast what is playing.
+ */
+private fun PlayerScreenRuntime.castFriendlierStreamOrCurrent(handler: PlayerCastHandler) {
+    val current = activeStream ?: return
+    val vid = activeVideoId ?: return
+    scope.launch {
+        PlayerStreamsRepository.loadSources(
+            type = contentType ?: parentMetaType,
+            parentMetaId = parentMetaId,
+            videoId = vid,
+            season = activeSeasonNumber,
+            episode = activeEpisodeNumber,
+        )
+        val debrid = DebridSettingsRepository.uiState.value.canResolvePlayableLinks
+        var best: StreamItem? = null
+        // Results arrive addon by addon; stop as soon as a plain one shows up, or after 12 s.
+        for (attempt in 0 until 24) {
+            delay(500)
+            val state = PlayerStreamsRepository.sourceState.value
+            best = state.allStreams
+                .filter { it.isSelectableForPlayback(debrid) && it.tvCastFit() != TvCastFit.No }
+                .minByOrNull { it.tvCastRisk() }
+            val b = best
+            if (b != null && b.tvCastRisk() < TV_SWITCH_RISK) break
+            if (!state.isAnyLoading && attempt > 3) break
+        }
+        val pick = best
+        if (pick == null || pick.tvCastRisk() >= current.tvCastRisk()) {
+            handler.castStream(buildCastRequest(), PlayerScreenCastCallback(this@castFriendlierStreamOrCurrent))
+            return@launch
+        }
+        NuvioToastController.show("Sending a TV-friendly version: ${pick.behaviorHints.filename ?: pick.streamLabel}")
+        switchToSource(pick)
+        castWhenNewSourceReady()
     }
 }
 
