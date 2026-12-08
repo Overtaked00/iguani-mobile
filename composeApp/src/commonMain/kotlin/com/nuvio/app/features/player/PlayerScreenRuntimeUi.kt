@@ -772,7 +772,8 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         },
         onVideoSettingsModalDismissed = { showVideoSettingsModal = false },
         showSourcesPanel = showSourcesPanel,
-        sourceStreamsState = sourceStreamsState,
+        sourceStreamsState = if (castPickMode) sourceStreamsState.sortedForTvCast() else sourceStreamsState,
+        castPicking = castPickMode,
         contentTitle = title,
         activeEpisodeTitle = activeEpisodeTitle,
         currentStream = PlayerCurrentStream(
@@ -785,7 +786,12 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             filename = activeSourceFilename,
         ),
         onSourceFilterSelected = PlayerStreamsRepository::selectSourceFilter,
-        onSourceStreamSelected = { stream -> switchToSource(stream) },
+        onSourceStreamSelected = { stream ->
+            val recast = castPickMode
+            castPickMode = false
+            switchToSource(stream)
+            if (recast) castWhenNewSourceReady()
+        },
         onReloadSources = {
             val vid = activeVideoId
             if (vid != null) {
@@ -801,6 +807,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         },
         onSourcesPanelDismissed = {
             showSourcesPanel = false
+            castPickMode = false
             PlayerStreamsRepository.stopSourcesLoading()
             controlsVisible = true
         },

@@ -1,5 +1,8 @@
 package com.nuvio.app.features.player
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
 /**
  * Click handler for the player's "Play on TV" button, or null when this platform has no cast support.
  * The platform side (iOS: iosApp/iosApp/Cast) checks whether the TV can reach the stream, shows the
@@ -63,6 +66,26 @@ private class PlayerScreenCastCallback(
     }
 
     override fun onPickAnotherStream() {
+        runtime.castPickMode = true
         runtime.openSourcesPanel()
+    }
+}
+
+/**
+ * iGuani: after "Pick another stream" from a failed cast, send the new pick to the TV by itself once it has
+ * opened here (its link resolved and its length known), so the user doesn't have to tap "Play on TV" again.
+ * Gives up after a minute (e.g. the pick failed to play here too).
+ */
+internal fun PlayerScreenRuntime.castWhenNewSourceReady() {
+    val previousUrl = activeSourceUrl
+    scope.launch {
+        repeat(120) {
+            delay(500)
+            val switched = activeSourceUrl != previousUrl
+            if (switched && !playbackSnapshot.isLoading && playbackSnapshot.durationMs > 0L) {
+                castClickHandler()?.invoke()
+                return@launch
+            }
+        }
     }
 }

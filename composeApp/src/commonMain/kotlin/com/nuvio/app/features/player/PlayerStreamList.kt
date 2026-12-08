@@ -42,6 +42,7 @@ internal fun PlayerStreamList(
     streamsUiState: StreamsUiState,
     onStreamSelected: (StreamItem) -> Unit,
     modifier: Modifier = Modifier,
+    castPicking: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(
         start = 8.dp,
         top = 14.dp,
@@ -132,7 +133,8 @@ internal fun PlayerStreamList(
                 ) { index, stream ->
                     StreamCard(
                         stream = stream,
-                        enabled = stream.isSelectableForPlayback(debridSettings.canResolvePlayableLinks),
+                        enabled = stream.isSelectableForPlayback(debridSettings.canResolvePlayableLinks) &&
+                            !(castPicking && stream.tvCastFit() == TvCastFit.No),
                         appendInstantServiceToDefaultName = debridSettings.canResolvePlayableLinks &&
                             !debridSettings.hasCustomStreamFormatting,
                         showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,

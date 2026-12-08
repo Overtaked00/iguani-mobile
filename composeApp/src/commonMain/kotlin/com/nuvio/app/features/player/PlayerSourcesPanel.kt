@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
@@ -25,6 +26,7 @@ import org.jetbrains.compose.resources.stringResource
 fun PlayerSourcesPanel(
     visible: Boolean,
     streamsUiState: StreamsUiState,
+    castPicking: Boolean = false,
     contentTitle: String,
     currentSeason: Int?,
     currentEpisode: Int?,
@@ -70,6 +72,16 @@ fun PlayerSourcesPanel(
 
             Spacer(Modifier.height(16.dp))
 
+            if (castPicking) {
+                Text(
+                    text = "Streams for your TV first · greyed out ones won't play right on a TV (wrong link type or Dolby Vision colours)",
+                    color = Color(0xFF3FD07A),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
             Text(
                 text = contentLabel,
                 color = tokens.colors.textSecondary,
@@ -91,6 +103,7 @@ fun PlayerSourcesPanel(
             PlayerStreamList(
                 streamsUiState = streamsUiState,
                 onStreamSelected = onStreamSelected,
+                castPicking = castPicking,
                 modifier = Modifier.weight(1f),
                 currentStream = currentStream,
                 currentLabel = stringResource(Res.string.compose_player_playing),
