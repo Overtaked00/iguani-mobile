@@ -26,7 +26,8 @@ private fun StreamItem.tvSearchText(): String = listOfNotNull(
 
 /**
  * Dolby Vision without an HDR10 fallback (profile 5, most web/streaming rips) plays on a TV cast player with a
- * purple/green tint, because the TV shows its colour layer raw. Names rarely say which profile, so any DV is out.
+ * purple/green tint on cast players that can't read it, because the TV shows its colour layer raw. Some TVs and
+ * Chromecasts do read it, so it isn't greyed out: it just goes to the very bottom of the list.
  */
 private val dolbyVisionPattern = Regex("""(?<![a-z0-9])(dv|dovi|dolby[ ._-]?vision)(?![a-z0-9])""")
 
@@ -35,7 +36,7 @@ internal fun StreamItem.isDolbyVision(): Boolean = dolbyVisionPattern.containsMa
 /** Number of name hints that a TV may not play, used to order the "maybe" streams. */
 internal fun StreamItem.tvCastRisk(): Int {
     val text = tvSearchText()
-    return tvRiskTokens.count { it in text }
+    return tvRiskTokens.count { it in text } + if (isDolbyVision()) 10 else 0
 }
 
 internal fun StreamItem.tvCastFit(): TvCastFit {
@@ -43,7 +44,6 @@ internal fun StreamItem.tvCastFit(): TvCastFit {
     val phoneOnly = nzbUrl != null || (url.isNullOrBlank() && externalUrl.isNullOrBlank() && !debridResolved &&
         infoHash != null && clientResolve == null && debridCacheStatus == null)
     if (needsHeaders || phoneOnly || behaviorHints.clearKeys != null || ytId != null) return TvCastFit.No
-    if (isDolbyVision()) return TvCastFit.No
     return if (tvCastRisk() == 0) TvCastFit.Good else TvCastFit.Maybe
 }
 
