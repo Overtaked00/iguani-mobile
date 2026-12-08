@@ -64,6 +64,7 @@ internal fun PlayerScreenModalHosts(
     onVideoSettingsModalDismissed: () -> Unit,
     showSourcesPanel: Boolean,
     sourceStreamsState: StreamsUiState,
+    castPicking: Boolean = false,
     contentTitle: String,
     activeEpisodeTitle: String?,
     currentStream: PlayerCurrentStream,
@@ -184,6 +185,7 @@ internal fun PlayerScreenModalHosts(
     PlayerSourcesPanel(
         visible = showSourcesPanel,
         streamsUiState = sourceStreamsState,
+        castPicking = castPicking,
         contentTitle = contentTitle,
         currentSeason = activeSeasonNumber,
         currentEpisode = activeEpisodeNumber,

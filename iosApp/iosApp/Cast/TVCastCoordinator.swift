@@ -370,7 +370,18 @@ final class TVCastCoordinator: NSObject {
     // MARK: Helpers
 
     private func showError(_ message: String, media: TVCastMedia?) {
-        guard let presenter = Self.topViewController() else { return }
+        // The Google Cast expanded controls close themselves when the TV goes idle with an error, and an alert
+        // shown on top of them vanished with them. Close them first, then show the alert underneath.
+        if let top = Self.topViewController(), top.presentingViewController != nil,
+           String(describing: type(of: top)).hasPrefix("GCKUI") {
+            top.dismiss(animated: true) { [weak self] in self?.presentError(message, media: media) }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.presentError(message, media: media) }
+        }
+    }
+
+    private func presentError(_ message: String, media: TVCastMedia?) {
+        guard let presenter = Self.topViewController(skippingCastControls: true) else { return }
         let alert = UIAlertController(title: "The TV couldn't play this", message: message, preferredStyle: .alert)
         if media?.canPickAnotherStream == true {
             alert.addAction(UIAlertAction(title: "Pick another stream", style: .default) { [weak self] _ in
@@ -381,12 +392,13 @@ final class TVCastCoordinator: NSObject {
         presenter.present(alert, animated: true)
     }
 
-    static func topViewController() -> UIViewController? {
+    static func topViewController(skippingCastControls: Bool = false) -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow)
             ?? scenes.flatMap(\.windows).first
         var top = window?.rootViewController
         while let presented = top?.presentedViewController, !presented.isBeingDismissed {
+            if skippingCastControls && String(describing: type(of: presented)).hasPrefix("GCKUI") { break }
             top = presented
         }
         return top

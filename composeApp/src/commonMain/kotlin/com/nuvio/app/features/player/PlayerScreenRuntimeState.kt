@@ -188,6 +188,8 @@ internal class PlayerScreenRuntime(
     var lastAddonPlayerAction: AddonPlayerAction? = null
 
     var showSourcesPanel by mutableStateOf(false)
+    /** iGuani: the sources panel was opened from a failed cast; sort TV-friendly first and cast the pick. */
+    var castPickMode by mutableStateOf(false)
     var showEpisodesPanel by mutableStateOf(false)
     var showChaptersPanel by mutableStateOf(false)
     /** The file's chapters, sorted; empty when it has fewer than two. */
