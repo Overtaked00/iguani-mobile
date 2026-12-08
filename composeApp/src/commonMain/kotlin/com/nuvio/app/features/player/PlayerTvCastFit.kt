@@ -36,7 +36,9 @@ internal fun StreamItem.isDolbyVision(): Boolean = dolbyVisionPattern.containsMa
 /** Number of name hints that a TV may not play, used to order the "maybe" streams. */
 internal fun StreamItem.tvCastRisk(): Int {
     val text = tvSearchText()
-    return tvRiskTokens.count { it in text } + if (isDolbyVision()) 10 else 0
+    // AirPlay can't open MKV/WebM at all and Chromecast often can't, so those sort below every other "maybe".
+    val wrongContainer = Regex("""\.(mkv|webm|avi)(?![a-z0-9])""").containsMatchIn(text) || "matroska" in text
+    return tvRiskTokens.count { it in text } + (if (wrongContainer) 5 else 0) + (if (isDolbyVision()) 10 else 0)
 }
 
 internal fun StreamItem.tvCastFit(): TvCastFit {
