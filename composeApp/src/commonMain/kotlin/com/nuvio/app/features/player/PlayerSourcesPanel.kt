@@ -74,7 +74,7 @@ fun PlayerSourcesPanel(
 
             if (castPicking) {
                 Text(
-                    text = "Streams for your TV first · greyed out ones won't play right on a TV (wrong link type or Dolby Vision colours)",
+                    text = "Streams for your TV first · Dolby Vision last · greyed out ones can't reach a TV",
                     color = Color(0xFF3FD07A),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
