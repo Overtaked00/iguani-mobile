@@ -1368,6 +1368,14 @@ internal fun MainAppContent(
                     sharedTransitionScope = this@SharedTransitionLayout,
                     entryProvider = entryProvider<NavKey> {
                 entry<TabsRoute> {
+                    // iGuani: Sports / Calendar open a game page straight through this nav controller. The
+                    // deep-link fallback only runs in the instance that owns the app runtime, so on the
+                    // Mac/iPad wide layout a click on a game did nothing.
+                    CompositionLocalProvider(
+                        com.nuvio.app.features.iguani.LocalIguaniOpenMeta provides { type, id, title ->
+                            navController.navigate(DetailRoute(type = type, id = id, title = title))
+                        },
+                    ) {
                     MainTabsDestination(
                         selectedTab = selectedTab,
                         initialHomeReady = initialHomeReady,
@@ -1557,6 +1565,7 @@ internal fun MainAppContent(
                         },
                         onAddProfileRequested = onSwitchProfile,
                     )
+                    }
                 }
                 entry<DetailRoute> { route ->
                     DetailsDestination(
