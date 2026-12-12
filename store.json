@@ -20,6 +20,26 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.4-ig29",
+          "buildVersion": "1029",
+          "date": "2026-12-09T01:48:03Z",
+          "localizedDescription": "iGuani build 29 (f6d4a26).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-29/iguani.ipa",
+          "size": 91051724,
+          "sha256": "abbf9de863c4a5ade10f9721a799fe5019bf7cd8b2b99a8178b65bb8d38818e9",
+          "minOSVersion": "16.1"
+        },
+        {
+          "version": "1.1.0-beta.4-ig23",
+          "buildVersion": "1023",
+          "date": "2026-12-08T23:44:07Z",
+          "localizedDescription": "iGuani build 23 (a9042cc).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-23/iguani.ipa",
+          "size": 91044289,
+          "sha256": "22f58640c114f6397dc8c86b71650adb98ddd375a3df012d20dccf498885ae28",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.4-ig22",
           "buildVersion": "1022",
           "date": "2026-12-06T04:15:26Z",
