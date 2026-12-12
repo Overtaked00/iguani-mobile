@@ -53,7 +53,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -105,14 +104,18 @@ fun NuvioScreen(
     )
 }
 
+/**
+ * Keeps touches from reaching whatever is drawn underneath. Having a pointer input here is enough for that: hit
+ * testing stops at the topmost sibling that has one.
+ *
+ * iGuani: it must not consume the events. A click is cancelled when a move between press and release is consumed
+ * on the Final pass, so wrapping content in a consuming version killed every button inside as soon as the mouse
+ * moved a pixel (Live TV / Sports / Calendar and the TV-look search bar on a Mac).
+ */
 internal fun Modifier.nuvioConsumePointerEvents(): Modifier =
     pointerInput(Unit) {
         awaitPointerEventScope {
-            while (true) {
-                awaitPointerEvent(PointerEventPass.Final).changes.forEach { change ->
-                    change.consume()
-                }
-            }
+            while (true) awaitPointerEvent()
         }
     }
 
