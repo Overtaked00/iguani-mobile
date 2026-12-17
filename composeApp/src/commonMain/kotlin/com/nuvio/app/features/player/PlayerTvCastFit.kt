@@ -45,7 +45,10 @@ internal fun StreamItem.tvCastFit(): TvCastFit {
     val needsHeaders = !headersForTv().isNullOrEmpty()
     val phoneOnly = nzbUrl != null || (url.isNullOrBlank() && externalUrl.isNullOrBlank() && !debridResolved &&
         infoHash != null && clientResolve == null && debridCacheStatus == null)
-    if (needsHeaders || phoneOnly || behaviorHints.clearKeys != null || ytId != null) return TvCastFit.No
+    // A link-only entry (externalUrl, no video url) is a web page, e.g. an addon's "support us" donation link:
+    // nothing a TV can play, and switching to it opens the browser instead of casting.
+    val webPageOnly = shouldOpenExternally
+    if (needsHeaders || phoneOnly || webPageOnly || behaviorHints.clearKeys != null || ytId != null) return TvCastFit.No
     return if (tvCastRisk() == 0) TvCastFit.Good else TvCastFit.Maybe
 }
 
