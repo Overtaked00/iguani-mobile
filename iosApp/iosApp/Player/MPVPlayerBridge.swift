@@ -629,9 +629,14 @@ final class MPVPlayerViewController: UIViewController {
                                                name: UIApplication.willEnterForegroundNotification, object: nil)
     }
 
+    /// iGuani: whether the video was playing when the app went to the background. Coming back resumes only
+    /// then, so a video the user paused stays paused after switching apps or windows (Mac/PlayCover too).
+    private var wasPlayingBeforeBackground = false
+
     @objc private func enterBackground() {
         guard mpv != nil else { return }
         if pictureInPictureController?.enteredBackground() == true { return }
+        wasPlayingBeforeBackground = !getFlag("pause")
         pauseBackgroundPlayback()
     }
 
@@ -649,7 +654,8 @@ final class MPVPlayerViewController: UIViewController {
         let wasInPictureInPicture = pictureInPictureController?.enteredForeground() == true
         if wasInPictureInPicture { return }
         restoreBackgroundVideo()
-        playPlayback()
+        if wasPlayingBeforeBackground { playPlayback() }
+        wasPlayingBeforeBackground = false
     }
 
     // MARK: - Playback API
