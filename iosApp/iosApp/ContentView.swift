@@ -11,7 +11,7 @@ private let nuvioBackgroundColor = UIColor(
     alpha: 1.0
 )
 
-private enum NuvioComposeHost {
+enum NuvioComposeHost {
     static let registerPlayerBridge: Void = {
         NuvioPlayerRegistration.register()
         AudioSyncNativeRegistration.register()
