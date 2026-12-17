@@ -62,6 +62,10 @@ private fun PlayerScreenRuntime.castFriendlierStreamOrCurrent(handler: PlayerCas
             return@launch
         }
         NuvioToastController.show("Sending a TV-friendly version: ${pick.behaviorHints.filename ?: pick.streamLabel}")
+        // It opens here (paused) only to get its link and length for the TV; it must not play here.
+        castPreparing = true
+        shouldPlay = false
+        playerController?.pause()
         switchToSource(pick)
         castWhenNewSourceReady()
     }
@@ -119,12 +123,29 @@ private class PlayerScreenCastCallback(
     private val runtime: PlayerScreenRuntime,
 ) : PlayerCastCallback {
     override fun onCastStarted() {
+        runtime.castPreparing = false
         runtime.shouldPlay = false
         runtime.playerController?.pause()
+        if (runtime.isCastingToTv) return
+        runtime.isCastingToTv = true
+        // Hold the player here paused for the whole cast: anything that starts it again is undone at once.
+        runtime.scope.launch {
+            while (runtime.isCastingToTv) {
+                if (runtime.playbackSnapshot.isPlaying) {
+                    runtime.shouldPlay = false
+                    runtime.playerController?.pause()
+                }
+                delay(250)
+            }
+        }
     }
 
     override fun onCastEnded(positionMs: Long) {
-        // Pick up on the phone where the TV stopped, paused, so nothing blares from the phone speaker.
+        runtime.isCastingToTv = false
+        runtime.castPreparing = false
+        // Pick up here where the TV stopped, paused, so nothing blares from the speakers; play resumes it.
+        runtime.shouldPlay = false
+        runtime.playerController?.pause()
         if (positionMs > 0L) runtime.playerController?.seekTo(positionMs)
         runtime.controlsVisible = true
     }
@@ -147,9 +168,30 @@ internal fun PlayerScreenRuntime.castWhenNewSourceReady() {
             delay(500)
             val switched = activeSourceUrl != previousUrl
             if (switched && !playbackSnapshot.isLoading && playbackSnapshot.durationMs > 0L) {
+                // A new source starts out wanting to play; keep it paused here until the TV has it.
+                shouldPlay = false
                 castClickHandler()?.invoke()
+                castPreparing = false
                 return@launch
             }
         }
+        // Gave up: let the player here work normally again (still paused; play starts it).
+        shouldPlay = false
+        castPreparing = false
     }
+}
+
+/**
+ * iGuani: while the TV plays (or a stream is being readied for it), play here is refused, so the Mac/phone and
+ * the TV never play at the same time. Returns true when it refused.
+ */
+internal fun PlayerScreenRuntime.blockLocalPlayWhileCasting(): Boolean {
+    if (!isCastingToTv && !castPreparing) return false
+    shouldPlay = false
+    playerController?.pause()
+    NuvioToastController.show(
+        if (isCastingToTv) "Playing on your TV. Use the TV controls, or stop casting to watch here."
+        else "Getting it ready for your TV…",
+    )
+    return true
 }

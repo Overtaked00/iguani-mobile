@@ -165,6 +165,7 @@ internal fun PlayerScreenRuntime.changeVolumeBy(delta: Float) {
 }
 
 internal fun PlayerScreenRuntime.togglePlayback() {
+    if (blockLocalPlayWhileCasting()) return
     if (isPartyControlLocked) {
         toggleOwnPlayback()
         return
@@ -185,6 +186,7 @@ internal fun PlayerScreenRuntime.togglePlayback() {
 
 /** Sets the requested state; system controls may send pause, skip and play in a row. */
 internal fun PlayerScreenRuntime.setPlaybackPlaying(playing: Boolean) {
+    if (playing && blockLocalPlayWhileCasting()) return
     if (playing == shouldPlay) return
     if (isPartyControlLocked) {
         toggleOwnPlayback()

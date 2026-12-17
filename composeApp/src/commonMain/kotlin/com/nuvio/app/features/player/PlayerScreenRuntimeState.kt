@@ -190,6 +190,15 @@ internal class PlayerScreenRuntime(
     var showSourcesPanel by mutableStateOf(false)
     /** iGuani: the sources panel was opened from a failed cast; sort TV-friendly first and cast the pick. */
     var castPickMode by mutableStateOf(false)
+
+    /**
+     * iGuani: the TV is playing this (Chromecast/AirPlay). The player here is held paused the whole time:
+     * nothing (play button, coming back to the app, a stream switch, prompts) may start it next to the TV.
+     */
+    var isCastingToTv by mutableStateOf(false)
+
+    /** iGuani: a TV-friendly stream is opening here only so it can be cast; it must not start playing here. */
+    var castPreparing by mutableStateOf(false)
     var showEpisodesPanel by mutableStateOf(false)
     var showChaptersPanel by mutableStateOf(false)
     /** The file's chapters, sorted; empty when it has fewer than two. */
