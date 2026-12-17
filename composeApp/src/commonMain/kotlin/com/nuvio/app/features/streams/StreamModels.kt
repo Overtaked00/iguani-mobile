@@ -71,7 +71,7 @@ data class StreamItem(
     val externalOpenUrl: String?
         get() = externalUrl
             ?.trim()
-            ?.takeIf { it.isNotEmpty() && !it.isMagnetLink() && !it.isTorrentSchemeUrl() }
+            ?.takeIf { it.isNotEmpty() && !it.isMagnetLink() && !it.isTorrentSchemeUrl() && !it.isBlockedPromoLink() }
 
     /** An NZB the Usenet engine opens before playback; its [url] is the engine's once prepared. */
     val isUsenet: Boolean
@@ -364,3 +364,11 @@ data class StreamsUiState(
     val hasAnyStreams: Boolean
         get() = groups.any { it.streams.isNotEmpty() }
 }
+
+/**
+ * iGuani: web pages that must never open from a stream (cast, auto-play or a tap in the list). CNCVerse puts a
+ * "support us" donation link (cncverse.pages.dev) among its streams; the user never wants it opened.
+ */
+private val blockedPromoHostPattern = Regex("""^[a-z][a-z0-9+.-]*://([^/?#@]*@)?([^/?#:]*\.)?cncverse\.""", RegexOption.IGNORE_CASE)
+
+internal fun String.isBlockedPromoLink(): Boolean = blockedPromoHostPattern.containsMatchIn(trim())

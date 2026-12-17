@@ -35,6 +35,12 @@ object StreamParser {
             if (url == null && infoHash == null && externalUrl == null && ytId == null && clientResolve == null && nzbUrl == null) {
                 return@mapNotNull null
             }
+            // iGuani: a link-only entry to a blocked web page (CNCVerse's donation link) isn't a stream: drop it.
+            if (url == null && infoHash == null && ytId == null && clientResolve == null && nzbUrl == null &&
+                externalUrl?.isBlockedPromoLink() == true
+            ) {
+                return@mapNotNull null
+            }
 
             val hintsObj = obj["behaviorHints"] as? JsonObject
             val proxyHeaders = hintsObj
