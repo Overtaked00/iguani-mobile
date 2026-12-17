@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
@@ -70,6 +72,23 @@ internal fun PlayerToolbar(
 ) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
+        // iGuani: shrink to the corner mini player / float over other apps.
+        val onMinimize = LocalPlayerMinimize.current
+        if (onMinimize != null) {
+            PlayerAction(
+                description = "Mini player",
+                icon = Icons.Rounded.ExpandMore,
+                onClick = onMinimize,
+            )
+        }
+        val onPictureInPicture = remember { pictureInPictureClickHandler() }
+        if (onPictureInPicture != null) {
+            PlayerAction(
+                description = "Floating window",
+                icon = Icons.Rounded.PictureInPictureAlt,
+                onClick = onPictureInPicture,
+            )
+        }
         if (onCastClick != null) {
             PlayerAction(
                 description = stringResource(Res.string.player_action_cast),

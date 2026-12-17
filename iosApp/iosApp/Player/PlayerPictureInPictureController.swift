@@ -77,6 +77,31 @@ final class PlayerPictureInPictureController: NSObject,
 
     var keepsPlaybackAlive: Bool { isStarting || isActive }
 
+    /// iGuani: a manual start (the player's "Floating window" button) is possible now.
+    var canStartManually: Bool {
+        controller?.isPictureInPicturePossible == true && !keepsPlaybackAlive && receivedFrame
+    }
+
+    /// iGuani: start the floating window from the button, while the app is in front. The video moves into it the same
+    /// way it does when leaving the app (MPV keeps playing and feeds the Picture-in-Picture layer).
+    func startManually() -> Bool {
+        guard let controller, canStartManually else { return false }
+        cancelInlinePresentationWait()
+        isStarting = true
+        metalLayer?.nuvioPiPConsumesVideo = true
+        controller.startPictureInPicture()
+        // If the system quietly declines (no delegate call), give the video back to the player after 2 s
+        // instead of leaving it black.
+        handoffGeneration &+= 1
+        let generation = handoffGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.handoffGeneration == generation, self.isStarting, !self.isActive else { return }
+            self.isStarting = false
+            self.metalLayer?.nuvioPiPConsumesVideo = self.isBackground
+        }
+        return true
+    }
+
     init(owner: MPVPlayerViewController, metalLayer: MetalLayer) {
         let layer = AVSampleBufferDisplayLayer()
         self.displayLayer = layer

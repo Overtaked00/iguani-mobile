@@ -55,6 +55,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
 ) {
     val runtime = this
     val isInPip = rememberIsInPictureInPicture()
+    // iGuani: shrunk to the corner mini player; only the video shows, the page underneath keeps the controls.
+    val isMini = LocalPlayerMiniMode.current
     val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
     val isEpisode = activeSeasonNumber != null && activeEpisodeNumber != null
     val currentGestureFeedback = liveGestureFeedback ?: gestureFeedback
@@ -144,8 +146,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
     val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null
     val keyFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(keyFocusRequester) {
-        keyFocusRequester.requestFocus()
+    LaunchedEffect(keyFocusRequester, isMini) {
+        if (!isMini) keyFocusRequester.requestFocus()
     }
 
     BindAutoSyncRuntimeEffects() // AutoSync hook
@@ -239,7 +241,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     playWhenReady = shouldPlay && !isCastingToTv && !castPreparing,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
+                    resizeMode = if (partyPanelInset > 0.dp || isMini) PlayerResizeMode.Fit else resizeMode,
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
@@ -295,7 +297,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
 
         AnimatedVisibility(
-            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null,
+            visible = !isMini && playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null,
             enter = fadeIn(animationSpec = tween(durationMillis = 220)),
             exit = fadeOut(animationSpec = tween(durationMillis = 180)),
         ) {
@@ -327,7 +329,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         val seekThumbnailSource = remember(playerSurfaceSourceUrl, activeSourceHeaders) {
             playerSurfaceSourceUrl?.let { SeekThumbnailSource(url = it, headers = activeSourceHeaders) }
         }
-        androidx.compose.runtime.CompositionLocalProvider(LocalSeekThumbnailSource provides seekThumbnailSource) {
+        if (!isMini) androidx.compose.runtime.CompositionLocalProvider(LocalSeekThumbnailSource provides seekThumbnailSource) {
             RenderPlayerControls(
                 displayedPositionMs = displayedPositionMs,
                 isEpisode = isEpisode,
@@ -335,7 +337,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 modifier = panelModifier,
             )
         }
-        Box(modifier = videoModifier) {
+        if (!isMini) Box(modifier = videoModifier) {
             RenderPlaybackOverlays(
                 runtime = runtime,
                 displayedPositionMs = displayedPositionMs,
@@ -349,7 +351,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
     }
-    Box(modifier = panelModifier) {
+    if (!isMini) Box(modifier = panelModifier) {
         RenderParty(
             runtime = runtime,
             panelWidth = partyPanelWidth,

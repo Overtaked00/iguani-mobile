@@ -390,6 +390,7 @@ final class MPVPlayerViewController: UIViewController {
         metalLayer.position = .zero
         let pip = PlayerPictureInPictureController(owner: self, metalLayer: metalLayer)
         pictureInPictureController = pip
+        Self.current = self
         view.layer.addSublayer(pip.displayLayer)
         view.layer.addSublayer(metalLayer)
         layoutMetalLayer()
@@ -635,9 +636,33 @@ final class MPVPlayerViewController: UIViewController {
 
     @objc private func enterBackground() {
         guard mpv != nil else { return }
+        // iGuani: on a Mac, switching to another app or window counts as "background". Keep the video going
+        // there (a paused one stays paused); only an iPhone/iPad stops it, as iOS requires.
+        if Self.isRunningOnMac {
+            wasPlayingBeforeBackground = false
+            return
+        }
         if pictureInPictureController?.enteredBackground() == true { return }
         wasPlayingBeforeBackground = !getFlag("pause")
         pauseBackgroundPlayback()
+    }
+
+    /// iGuani: the iPhone app running on a Mac (PlayCover or Apple's own "iPad apps on Mac"). PlayCover can report
+    /// an iPad model, so AppKit being loaded in the process is checked too: it is only there on a Mac.
+    static var isRunningOnMac: Bool { iguaniRunsOnMac }
+
+    /// iGuani: the player on screen now, for the player's "Floating window" button.
+    static weak var current: MPVPlayerViewController?
+
+    /// iGuani: whether the floating window can start now (supported, and the video has shown a frame).
+    var canStartPictureInPictureFromButton: Bool {
+        pictureInPictureController?.canStartManually == true
+    }
+
+    /// iGuani: the player's "Floating window" button: the video moves to the system Picture-in-Picture window,
+    /// which stays above other apps (on a Mac, above other windows) and can be resized and moved.
+    func startPictureInPictureFromButton() -> Bool {
+        pictureInPictureController?.startManually() == true
     }
 
     func pauseBackgroundPlayback() {
@@ -651,6 +676,7 @@ final class MPVPlayerViewController: UIViewController {
 
     @objc private func enterForeground() {
         guard mpv != nil else { return }
+        if Self.isRunningOnMac { return }
         let wasInPictureInPicture = pictureInPictureController?.enteredForeground() == true
         if wasInPictureInPicture { return }
         restoreBackgroundVideo()

@@ -17,6 +17,7 @@ private enum NuvioComposeHost {
         AudioSyncNativeRegistration.register()
         SeekThumbnailNativeRegistration.register()
         PlayerCastRegistration.register()
+        PlayerPictureInPictureRegistration.register()
     }()
 
     static func wrap(
@@ -660,10 +661,21 @@ final class AppNavigationCoordinator: ObservableObject {
     let profileSwitcherController = NativeProfileSwitcherController()
     let profileTabInteraction = NativeProfileTabInteractionCoordinator()
 
+    /// iGuani (Mac): the open player, drawn above the tabs by HostedPlayerLayer instead of inside a tab's page
+    /// stack, so it can shrink to the corner mini player while other pages are used (HostedPlayer.swift).
+    @Published var hostedPlayer: RouteWrapper?
+    @Published var isPlayerMinimized = false
+    weak var hostedPlayerOrigin: TabNavigationCoordinator?
+
     init() {
         profileTabInteraction.onLongPress = { [weak self] in
             guard let self, self.isAppReady else { return }
             self.isProfileSwitcherPresented = true
+        }
+        if Self.hostsPlayerAboveTabs {
+            PlayerHostBridge.shared.registerMinimizeHandler { [weak self] in
+                self?.minimizePlayer()
+            }
         }
     }
 
@@ -750,6 +762,10 @@ final class AppNavigationCoordinator: ObservableObject {
             AppKt.disposeRoute(route: route)
             return
         }
+        if route is PlayerRoute, Self.hostsPlayerAboveTabs {
+            openHostedPlayer(route, origin: origin)
+            return
+        }
         let targetTab = NuvioAppTab.from(kotlinName: route.preferredTabName)
             ?? tab(for: origin)
             ?? selectedTab
@@ -761,6 +777,12 @@ final class AppNavigationCoordinator: ObservableObject {
     func replace(_ route: AppRoute, in target: TabNavigationCoordinator) {
         guard isAppReady else {
             AppKt.disposeRoute(route: route)
+            return
+        }
+        if route is PlayerRoute, Self.hostsPlayerAboveTabs {
+            // The page asking (usually the stream list) is replaced by the player, as before: it leaves the stack.
+            target.pop()
+            openHostedPlayer(route, origin: target)
             return
         }
         if let targetTab = tab(for: target) {
@@ -1514,6 +1536,9 @@ struct NativeNavContentView: View {
                 }
             }
             .zIndex(0)
+
+            HostedPlayerLayer(appCoordinator: appCoordinator)
+                .zIndex(0.5)
 
             AppGateComposeView(appCoordinator: appCoordinator)
                 .ignoresSafeArea(.all)

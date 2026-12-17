@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Forward10
@@ -525,6 +527,27 @@ private fun PlayerHeader(
                             buttonSize = metrics.headerIconSize + 16.dp,
                             iconSize = metrics.headerIconSize,
                             onClick = onSubmitIntroClick,
+                        )
+                    }
+                    // iGuani: shrink to the corner mini player / float over other apps.
+                    val onMinimize = LocalPlayerMinimize.current
+                    if (onMinimize != null) {
+                        PlayerHeaderIconButton(
+                            icon = Icons.Rounded.ExpandMore,
+                            contentDescription = "Mini player",
+                            buttonSize = metrics.headerIconSize + 16.dp,
+                            iconSize = metrics.headerIconSize,
+                            onClick = onMinimize,
+                        )
+                    }
+                    val onPictureInPicture = remember { pictureInPictureClickHandler() }
+                    if (onPictureInPicture != null) {
+                        PlayerHeaderIconButton(
+                            icon = Icons.Rounded.PictureInPictureAlt,
+                            contentDescription = "Floating window",
+                            buttonSize = metrics.headerIconSize + 16.dp,
+                            iconSize = metrics.headerIconSize,
+                            onClick = onPictureInPicture,
                         )
                     }
                     if (onCastClick != null) {

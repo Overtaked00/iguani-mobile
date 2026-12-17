@@ -1621,6 +1621,14 @@ internal fun MainAppContent(
                     }
                     // The player is never TV-look scaled: the native video view and its
                     // controls lay out in real points so the video fills the window.
+                    // iGuani: on the Mac the native app hosts this player above the pages and can shrink it to
+                    // the corner mini player (PlayerHostBridge); elsewhere these stay "full screen, no button".
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.nuvio.app.features.player.LocalPlayerMiniMode provides
+                            com.nuvio.app.features.player.PlayerHostBridge.isMinimized,
+                        com.nuvio.app.features.player.LocalPlayerMinimize provides
+                            com.nuvio.app.features.player.PlayerHostBridge.minimizeHandler,
+                    ) {
                     com.nuvio.app.core.ui.WithoutTvLookDensity {
                         PlayerDestination(
                             route = route,
@@ -1633,6 +1641,7 @@ internal fun MainAppContent(
                             openExternalStreamUrl = ::openExternalStreamUrl,
                             onOpenPartyMedia = ::openPartyMedia,
                         )
+                    }
                     }
                 }
                 entry<CatalogRoute> { route ->
