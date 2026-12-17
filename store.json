@@ -20,6 +20,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.4-ig31",
+          "buildVersion": "1031",
+          "date": "2026-12-17T03:35:13Z",
+          "localizedDescription": "iGuani build 31 (9aef20f).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-31/iguani.ipa",
+          "size": 91046712,
+          "sha256": "66f92cd03563b4dd8db026b4a4e6bbdae36e792fcf9dea173b57da698054bfaa",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.4-ig30",
           "buildVersion": "1030",
           "date": "2026-12-12T17:49:47Z",
