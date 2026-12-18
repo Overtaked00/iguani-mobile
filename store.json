@@ -20,6 +20,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.4-ig33",
+          "buildVersion": "1033",
+          "date": "2026-12-18T01:10:39Z",
+          "localizedDescription": "iGuani build 33 (c2ed620).\n",
+          "downloadURL": "https://github.com/Overtaked00/iguani-mobile/releases/download/ios-33/iguani.ipa",
+          "size": 91096909,
+          "sha256": "e4597201d07b9a1e101b67ed0e34111af68c3f13d9dba3e758c23fe60107c777",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.4-ig31",
           "buildVersion": "1031",
           "date": "2026-12-17T03:35:13Z",
