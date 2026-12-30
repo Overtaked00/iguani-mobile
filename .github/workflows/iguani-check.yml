@@ -27,7 +27,7 @@ jobs:
         with:
           cache-read-only: false
       - name: Unit tests
-        run: ./gradlew :composeApp:testAndroidHostTest --continue --stacktrace
+        run: touch local.properties && ./gradlew :composeApp:testAndroidHostTest --continue --stacktrace
       - name: Test report
         if: always()
         uses: actions/upload-artifact@v4
