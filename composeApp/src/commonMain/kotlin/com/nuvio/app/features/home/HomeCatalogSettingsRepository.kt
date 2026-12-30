@@ -406,6 +406,20 @@ object HomeCatalogSettingsRepository {
             )
         }
         preferences = normalized.toMap()
+        placeTrendingShows()
+    }
+
+    /**
+     * iGuani: "Trending Shows" right under "Trending Movies". It is Nuvio's own row, which came switched off: it is switched
+     * on, named and moved once, and its name tells that this was done, so it can be hidden or moved like any other.
+     */
+    private fun placeTrendingShows() {
+        val shows = preferences[TRENDING_SHOWS_KEY]?.takeIf { it.customTitle.isBlank() } ?: return
+        if (definitions.none { it.key == TRENDING_SHOWS_KEY }) return
+        val keys = preferences.values.sortedBy { it.order }.map { it.key }
+        val ordered = trendingShowsUnderMovies(keys) ?: return
+        val named = preferences + (TRENDING_SHOWS_KEY to shows.copy(customTitle = "Trending Shows", enabled = true))
+        preferences = ordered.withIndex().associate { (index, key) -> key to named.getValue(key).copy(order = index) }
     }
 
     private fun publish() {
@@ -740,3 +754,12 @@ private data class CatalogSyncInput(
     val locale: String,
     val serverRevision: Int,
 )
+
+internal const val TRENDING_MOVIES_KEY = "community.iguani.top10:movie:trending-digital"
+internal const val TRENDING_SHOWS_KEY = "com.nuvio.tmdb.catalogs:series:trending-series"
+
+/** [keys] in Home's order with the trending shows moved right under the trending films; null when either is missing. */
+internal fun trendingShowsUnderMovies(keys: List<String>): List<String>? {
+    if (TRENDING_SHOWS_KEY !in keys || TRENDING_MOVIES_KEY !in keys) return null
+    return (keys - TRENDING_SHOWS_KEY).flatMap { if (it == TRENDING_MOVIES_KEY) listOf(it, TRENDING_SHOWS_KEY) else listOf(it) }
+}
