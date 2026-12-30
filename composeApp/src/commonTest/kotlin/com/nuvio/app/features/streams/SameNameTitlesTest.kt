@@ -47,6 +47,28 @@ class SameNameTitlesTest {
     }
 
     @Test
+    fun aRecutThatNumbersItsPartsFromOneIsNotTheShowsFirstEpisode() {
+        val list = listOf(
+            file("[A&C] One Piece - 0001 [DVDrip] [Multi-Audio-Subs] [v2] [AAD3EE84].mkv", 1.8, "Audio: English, Japanese, Spanish\nLength: 24m"),
+            file("One.Piece.S01E01.Im.Luffy.The.Man.Whos.Gonna.Be.King.of.the.Pirates.REPACK.1080p.CR.WEB-DL.DUAL.DDP2.0.H.264-Kitsune.mkv", 1.47, "Audio: English, Japanese\nSubtitles: English\nLength: 25m"),
+            file("ONE.PIECE.S01E01.ROMANCE.DAWN.1080p.NF.WEB-DL.DDP5.1.H.264-VARYG.mkv", 2.78, "Audio: English, Japanese\nLength: 1h 4m"),
+            file("One.Piece.Log.Fish-Man.Island.Saga.EP01.The.New.Beginning!.The.Straw.Hats.Reunite!.2160p.B-Global.WEB-DL.JPN.AAC2.0.H.264.MSubs-ToonsHub.mkv", 1.96, "Audio: Japanese\nSubtitles: English\nLength: 23m"),
+        )
+        val onePiece = SameNameTitles.Title("One Piece", setOf(1999), episodeMinutes = 24)
+        val seen = SameNameTitles.mark(list, onePiece)
+        assertEquals(listOf(0, 0, 2, 2), seen.map { it.titleDoubt })
+        assertEquals(list[1].url, SmartBestRank.rank(seen, SmartBestRank.Target(1, 1, "ja")).first().url)
+        assertEquals(listOf(0), SameNameTitles.mark(list.takeLast(1), onePiece).map { it.titleDoubt }, "nothing plainer to go by")
+
+        fun doubts(title: String, vararg names: String) =
+            SameNameTitles.mark(names.map { file(it, 1.0, null) }, SameNameTitles.Title(title, setOf(2002))).map { it.titleDoubt }
+        assertEquals(listOf(0, 2, 2), doubts("Naruto", "[X] Naruto - 001 [1080p].mkv", "[X] Naruto Shippuden - 001 [1080p].mkv", "Naruto.Shippuden.EP001.mkv"))
+        assertEquals(listOf(0, 0, 0, 0, 0), doubts("The Office", "The.Office.S01E01.mkv", "The.Office.US.S01E01.mkv",
+            "The.Office.Superfan.Episodes.S01E01.mkv", "The.Office.2005.1x01.mkv", "La Oficina - 01.mkv"))
+        assertEquals(listOf(0, 0), doubts("Demon Slayer: Kimetsu no Yaiba", "Demon.Slayer.Kimetsu.no.Yaiba.S01E01.mkv", "[X] Demon Slayer - Kimetsu no Yaiba - 01.mkv"))
+    }
+
+    @Test
     fun remakesAreToldApartAndHarmlessYearsAreNotHeldAgainstAFile() {
         fun doubts(title: String, years: Set<Int>, vararg names: String) =
             SameNameTitles.mark(names.map { file(it, 3.0) }, SameNameTitles.Title(title, years)).map { it.titleDoubt }
