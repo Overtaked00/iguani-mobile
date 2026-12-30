@@ -634,7 +634,7 @@ private fun NowCard(
             // No "Watch" pill: the TV's now-card has none; tapping the card plays.
         }
         Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp, vertical = 12.dp)) {
-            if (p != null) {
+            if (p != null && !p.hasNoTimes(channel)) {
                 val started = p.startMs <= now
                 Text(
                     if (started) "${liveTimeShort(p.startMs)} – ${liveTimeText(p.endMs)}" else "Starts ${liveTimeText(p.startMs)}",
@@ -760,7 +760,7 @@ private fun PhoneChannelRow(
                 LiveBadge(Modifier.padding(8.dp), small = true)
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                if (p != null) {
+                if (p != null && !p.hasNoTimes(channel)) {
                     val started = p.startMs <= now
                     Text(
                         if (started) "${liveTimeShort(p.startMs)} – ${liveTimeText(p.endMs)}" else "Starts ${liveTimeText(p.startMs)}",

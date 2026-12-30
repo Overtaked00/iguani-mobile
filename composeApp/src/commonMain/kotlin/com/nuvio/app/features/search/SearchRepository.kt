@@ -3,7 +3,6 @@ package com.nuvio.app.features.search
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.i18n.localizedMediaTypeLabel
 import com.nuvio.app.features.addons.AddonCatalog
-import com.nuvio.app.features.addons.AddonExtraProperty
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.addons.firstEnabledManifestError
@@ -32,6 +31,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -270,7 +272,8 @@ object SearchRepository {
             return
         }
 
-        val sources = buildDiscoverSources(activeAddons) + serverLibraries.filter { it.library.kind != ServerMediaKind.MIXED }.map { ref ->
+        // iGuani (as on TV): one tidy source for films and shows, plus the viewer's own media servers.
+        val sources = IguaniExplore.options + serverLibraries.filter { it.library.kind != ServerMediaKind.MIXED }.map { ref ->
             DiscoverCatalogOption(
                 key = ref.target.let { "server:${it.connectionId}:${it.libraryId}" },
                 addonName = ServerRepository.sourceLabel(ref.connection),
@@ -458,31 +461,29 @@ object SearchRepository {
                 }
         }
 
-    private fun buildDiscoverSources(addons: List<ManagedAddon>): List<DiscoverCatalogOption> =
-        addons.mapNotNull { addon ->
-            val manifest = addon.manifest ?: return@mapNotNull null
-            addon to manifest
-        }.flatMap { (addon, manifest) ->
-            manifest.catalogs
-                .filter { catalog -> catalog.supportsDiscover() }
-                .map { catalog ->
-                    val genreExtra = catalog.genreExtra()
-                    DiscoverCatalogOption(
-                        key = "${manifest.id}:${catalog.type}:${catalog.id}",
-                        addonName = addon.displayTitle,
-                        manifestUrl = addon.manifestUrl,
-                        type = catalog.type,
-                        catalogId = catalog.id,
-                        catalogName = catalog.name,
-                        genreOptions = genreExtra?.options.orEmpty(),
-                        genreRequired = genreExtra?.isRequired == true,
-                        supportsPagination = catalog.supportsPagination(),
-                    )
-                }
-        }
+    /**
+     * iGuani (as on TV): a second opinion for every film and show search. TMDB wants the words nearly right ("forest gump"
+     * finds nothing); Cinemeta forgives typos and nicknames. Nothing when it fails or is slow: it never holds results up.
+     */
+    private suspend fun searchBackup(type: String, query: String): List<MetaPreview> = try {
+        withTimeoutOrNull(SearchBackupWaitMs) {
+            fetchCatalogPage(manifestUrl = CinemetaManifestUrl, type = type, catalogId = "top", search = query)
+                .withUnreleasedFilter().items.filter { it.id.startsWith("tt") }
+        }.orEmpty()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log.d { "Search backup failed: ${e.message}" }
+        emptyList()
+    }
 
-    private suspend fun SearchCatalogRequest.toSection(forceRefresh: Boolean): HomeCatalogSection {
+    private suspend fun SearchCatalogRequest.toSection(forceRefresh: Boolean): HomeCatalogSection = coroutineScope {
         val manifest = requireNotNull(addon.manifest)
+        val backup = if (manifest.id in BackedUpAddons && type in setOf("movie", "series")) {
+            async { searchBackup(type, query) }
+        } else {
+            null
+        }
         val page = fetchCatalogPage(
             manifestUrl = manifest.transportUrl,
             type = type,
@@ -498,12 +499,15 @@ object SearchRepository {
         val items = page.items.withCustomPosterUrls(posterPattern)
             // Library / debrid results carry raw file names ("www.UIndex.org - Survivor.S48…").
             .map { item -> item.copy(name = cleanDisplayTitle(item.name)) }
-            .rankedForQuery(query)
+            .let { items ->
+                if (backup == null) items.rankedForQuery(query)
+                else mergeSearch(items, backup.await().withCustomPosterUrls(posterPattern), query)
+            }
         require(items.isNotEmpty()) {
             getString(Res.string.search_error_no_results_for_catalog, catalogName)
         }
 
-        return HomeCatalogSection(
+        HomeCatalogSection(
             key = "${manifest.id}:search:$type:$catalogId:${query.lowercase()}",
             title = getString(Res.string.discover_catalog_context, catalogName, type.displayLabel()),
             subtitle = addon.displayTitle,
@@ -561,6 +565,8 @@ object SearchRepository {
                 val server = selectedCatalog.server
                 if (server != null) {
                     ServerCatalog.page(server, skip = requestedSkip)
+                } else if (IguaniExplore.handles(selectedCatalog)) {
+                    IguaniExplore.page(selectedCatalog, current.selectedGenre, requestedSkip)
                 } else {
                     fetchCatalogPage(
                         manifestUrl = selectedCatalog.manifestUrl,
@@ -677,23 +683,44 @@ internal fun List<HomeCatalogSection>.withoutRepeatedTitles(): List<HomeCatalogS
 private val NonAlphanumericRun = Regex("[^a-z0-9]+")
 private val YearRegex = Regex("\\b(19|20)\\d{2}\\b")
 
+/** Lowercase, without accents, punctuation as spaces. */
 private fun searchTitleKey(name: String): String =
-    name.lowercase().replace(NonAlphanumericRun, " ").trim().removePrefix("the ")
+    name.lowercase().map { Accents[it] ?: it }.joinToString("").replace("&", " and ")
+        .replace(NonAlphanumericRun, " ").trim().removePrefix("the ")
+
+private val Accents: Map<Char, Char> =
+    "áàâäãåéèêëíìîïóòôöõúùûüñçý".zip("aaaaaaeeeeiiiiooooouuuuncy").toMap()
+
+/** How well a title's name fits, lower being better: the same, starts with it, holds it, or none of these. */
+private fun nameRank(name: String, queryKey: String): Int {
+    val n = searchTitleKey(name)
+    return when {
+        // "walle" is WALL-E and "mash" is M*A*S*H
+        n == queryKey || n.replace(" ", "") == queryKey.replace(" ", "") -> 0
+        n.startsWith(queryKey) -> 1
+        n.contains(queryKey) -> 2
+        else -> 3
+    }
+}
+
+/**
+ * One row from both sources: up to two exact titles, the backup's best guesses, then everything else. Many obscure films
+ * share a famous name, so more exact ones would bury the title meant.
+ */
+internal fun mergeSearch(main: List<MetaPreview>, backup: List<MetaPreview>, query: String): List<MetaPreview> {
+    val ranked = main.rankedForQuery(query)
+    val q = searchTitleKey(query)
+    val exact = ranked.filter { nameRank(it.name, q) == 0 && !it.poster.isNullOrBlank() }.take(2)
+    return (exact + backup.take(3) + ranked + backup.drop(3)).distinctBy { it.id }
+}
 
 /** iGuani (as on TV): inside a row, exact title matches first, then titles starting with the search, then the rest. */
 internal fun List<MetaPreview>.rankedForQuery(query: String): List<MetaPreview> {
     val q = searchTitleKey(query)
     if (q.isEmpty()) return this
     return withIndex().sortedWith(
-        compareBy<IndexedValue<MetaPreview>>({ (_, item) ->
-            val n = searchTitleKey(item.name)
-            when {
-                n == q -> 0
-                n.startsWith(q) -> 1
-                n.contains(q) -> 2
-                else -> 3
-            }
-        }, { it.index }),
+        // same fit: the ones with a poster first, then the order they came in
+        compareBy<IndexedValue<MetaPreview>>({ nameRank(it.value.name, q) }, { it.value.poster.isNullOrBlank() }, { it.index }),
     ).map { it.value }
 }
 
@@ -708,6 +735,11 @@ private const val IguaniSearchCatalogId = "iguani-search"
 private const val SportsLiveAddonId = "community.sportslive.merged"
 private const val SportsSearchCatalogId = "sports-search"
 private const val NuvioTmdbAddonId = "com.nuvio.tmdb.catalogs"
+private const val CinemetaManifestUrl = "https://v3-cinemeta.strem.io/manifest.json"
+private const val SearchBackupWaitMs = 3_000L
+
+/** The two TMDB searches; other sources (games, a home server) already know exactly what they hold. */
+private val BackedUpAddons = setOf(IguaniTop10AddonId, NuvioTmdbAddonId)
 
 /**
  * iGuani: which catalogs a search asks, as the TV app does (SearchViewModel.buildSearchTargets).
@@ -756,24 +788,6 @@ private data class SearchCatalogRequest(
 private fun AddonCatalog.supportsSearch(): Boolean =
     extra.any { property -> property.name == "search" } &&
         extra.none { property -> property.isRequired && property.name != "search" }
-
-private fun AddonCatalog.supportsDiscover(): Boolean {
-    if (extra.any { property -> property.name == "search" && property.isRequired }) {
-        return false
-    }
-
-    return extra.none { property ->
-        when (property.name) {
-            "genre" -> property.isRequired && property.options.isEmpty()
-            "skip" -> false
-            "search" -> false
-            else -> property.isRequired
-        }
-    }
-}
-
-private fun AddonCatalog.genreExtra(): AddonExtraProperty? =
-    extra.firstOrNull { property -> property.name == "genre" }
 
 private fun DiscoverCatalogOption.resolveGenreSelection(requestedGenre: String?): String? =
     when {

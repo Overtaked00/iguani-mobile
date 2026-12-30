@@ -39,6 +39,7 @@ import com.nuvio.app.features.streams.StreamLinkCacheRepository
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.streams.hasLikelyExpiringPlaybackCredentials
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.usenet.UsenetPlayback
@@ -978,6 +979,12 @@ internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String
     errorMessage = null
     controlsVisible = !playerControlsLocked
 
+    // The links already found: the player's own list, else the one the stream page showed for this title.
+    val linksBefore = PlayerStreamsRepository.sourceState.value.groups.takeIf { groups -> groups.any { it.streams.isNotEmpty() } }
+        ?: StreamsRepository.uiState.value
+            .takeIf { it.requestToken?.startsWith("$type::$currentVideoId::$season::$episode::") == true }?.groups
+        ?: emptyList()
+
     credentialRefreshJob = scope.launch {
         try {
             PlayerStreamsRepository.loadSources(
@@ -1016,6 +1023,7 @@ internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String
 
             val candidate = refreshedStream
             if (candidate == null) {
+                PlayerStreamsRepository.keepSourcesAfterRefusal(linksBefore, type, currentVideoId, season, episode)
                 showErrorUnlessSourceFallback(message)
                 return@launch
             }

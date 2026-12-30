@@ -109,7 +109,10 @@ object StreamAutoPlaySelector {
 
         val targetBingeGroup = preferredBingeGroup?.trim().orEmpty()
         val bingeGroupCandidates = if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
-            candidateStreams.filter { stream -> stream.behaviorHints.bingeGroup == targetBingeGroup }
+            // iGuani: never go on with another show of the same name that was started by mistake.
+            candidateStreams.filter { stream ->
+                stream.behaviorHints.bingeGroup == targetBingeGroup && stream.titleDoubt != SameNameTitles.OTHER_TITLE
+            }
         } else {
             emptyList()
         }
@@ -133,6 +136,7 @@ object StreamAutoPlaySelector {
         val preferredStream = if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
             candidateStreams.firstOrNull { stream ->
                 stream.behaviorHints.bingeGroup == targetBingeGroup &&
+                    stream.titleDoubt != SameNameTitles.OTHER_TITLE &&
                     stream.isAutoPlayable(debridEnabled, activeResolverProviderId)
             }
         } else {
@@ -140,7 +144,7 @@ object StreamAutoPlaySelector {
         }
         val matchingStreams = when (mode) {
             StreamAutoPlayMode.MANUAL -> emptyList()
-            StreamAutoPlayMode.FIRST_STREAM -> candidateStreams
+            StreamAutoPlayMode.FIRST_STREAM -> candidateStreams.sortedBy { it.titleDoubt }
             // Best first; CAM/extras/other-episode files are dropped, so nothing left opens the list.
             StreamAutoPlayMode.SMART_BEST -> SmartBestRank.rank(candidateStreams, smartTarget)
             StreamAutoPlayMode.REGEX_MATCH -> {

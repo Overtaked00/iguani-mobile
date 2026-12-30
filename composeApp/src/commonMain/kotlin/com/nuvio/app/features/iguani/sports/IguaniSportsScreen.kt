@@ -130,7 +130,18 @@ fun IguaniSportsScreen(modifier: Modifier = Modifier) {
 
     val games = board?.games.orEmpty()
     val followed = remember(storeVersion) { SportsStore.teams() }
-    val sections = remember(board, pill, followed, now) { sportsSectionsFor(pill, games, followed, now) }
+    val onBoard = remember(board, pill, followed, now) { sportsSectionsFor(pill, games, followed, now) }
+    // a page with nothing on or coming shows the next games instead of an empty screen
+    val wantsNext = board != null && wantsNextGames(pill, onBoard)
+    var next by remember { mutableStateOf<Pair<String, List<SportsGame>>?>(null) }
+    LaunchedEffect(pill, wantsNext, now) {
+        if (wantsNext) next = pill to nextGamesPills(pill, games).flatMap { UpcomingGames.load(it) }
+    }
+    val sections = remember(onBoard, wantsNext, next) {
+        if (!wantsNext) onBoard
+        else withNextGames(pill, onBoard, games, next?.takeIf { it.first == pill }?.second.orEmpty(), now)
+    }
+    val findingNext = wantsNext && sections.isEmpty() && next?.first != pill
     val rows = remember(sections) { sportsGridRows(sections) }
     val visible = remember(sections) { sections.flatMap { it.games } }
     val hero = visible.firstOrNull { it.id == heroId } ?: visible.firstOrNull { it.isLive } ?: visible.firstOrNull()
@@ -152,7 +163,7 @@ fun IguaniSportsScreen(modifier: Modifier = Modifier) {
         }
     }
     val state = SportsUiState(
-        loaded = board != null,
+        loaded = board != null && !findingNext,
         failed = failed,
         pill = pill,
         liveCount = liveCount,
@@ -522,7 +533,7 @@ private fun statusBadge(g: SportsGame): Pair<String, Color> = when {
     g.isLive -> "● LIVE" to SportsLiveRed
     g.isPregame && g.hasLinks -> "PRE-GAME" to Color(0xFFB7791F)
     g.isFinal -> "FINAL" to Color(0xFF2A2C35)
-    else -> (g.startMs?.let { IguaniTime.time(it) } ?: "LATER") to Color(0xFF2A2C35)
+    else -> (g.startMs?.let { ms -> otherDay(ms)?.uppercase() ?: IguaniTime.time(ms) } ?: "LATER") to Color(0xFF2A2C35)
 }
 
 /** A team colour that white text stays readable on. */

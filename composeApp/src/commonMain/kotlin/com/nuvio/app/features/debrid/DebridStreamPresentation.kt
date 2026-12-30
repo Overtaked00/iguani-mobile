@@ -278,6 +278,17 @@ internal object DebridStreamMetadata {
         }.normalized()
     }
 
+    /** Only what is quick to read: [facts] also runs every language's pattern. */
+    fun basics(stream: StreamItem): DebridStreamBasics {
+        val parsed = stream.clientResolve?.stream?.raw?.parsed
+        val searchText = streamSearchText(stream)
+        return DebridStreamBasics(
+            resolution = streamResolution(parsed?.resolution, parsed?.quality, searchText),
+            quality = streamQuality(parsed?.quality, searchText),
+            size = streamSize(stream),
+        )
+    }
+
     fun facts(stream: StreamItem, preferences: DebridStreamPreferences): DebridStreamFacts {
         val parsed = stream.clientResolve?.stream?.raw?.parsed
         val searchText = streamSearchText(stream)
@@ -509,6 +520,12 @@ internal object DebridStreamMetadata {
         return Regex("(^|[^a-z0-9])${words.joinToString("[^a-z0-9]+")}(?=[^a-z0-9]|\$)")
     }
 }
+
+internal class DebridStreamBasics(
+    val resolution: DebridStreamResolution,
+    val quality: DebridStreamQuality,
+    val size: Long?,
+)
 
 internal data class DebridStreamFacts(
     val resolution: DebridStreamResolution,

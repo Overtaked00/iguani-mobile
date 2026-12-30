@@ -257,7 +257,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     onSnapshot = { snapshot ->
                         if (!active.value || !updatePlaybackSnapshot(snapshot, playbackKey)) return@PlatformPlayerSurface
                         refreshAudioTracksIfChanged()
-                        if (!snapshot.isLoading) initialLoadCompleted = true
+                        if (!snapshot.isLoading) {
+                            initialLoadCompleted = true
+                            leaveOtherTitleByLength(snapshot.durationMs)
+                        }
                         if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
                         if (snapshot.isEnded) {
                             shouldPlay = false

@@ -15,7 +15,8 @@ import com.nuvio.app.features.debrid.DebridStreamResolution
  * [StreamAutoPlayMode.SMART_BEST]; the list order on screen is untouched.
  *
  * Order, best first:
- *  1. dropped: CAM/TS/TC/SCR/telesync, trailers/samples/extras, another episode's file
+ *  1. dropped: CAM/TS/TC/SCR/telesync, trailers/samples/extras, another episode's file;
+ *     then, before all else, files of another title with the same name last ([SameNameTitles])
  *  2. fits: not a remux and within the size cap (movie 25 GB, episode 4 GB) before remux/over the cap
  *  3. audio: the original language plus an English track, then the original only, then untagged,
  *     then dub-only files in another language
@@ -104,7 +105,8 @@ object SmartBestRank {
     }
 
     private val order: Comparator<Scored> =
-        compareBy<Scored> { it.fitTier }
+        compareBy<Scored> { it.stream.titleDoubt }
+            .thenBy { it.fitTier }
             .thenBy { it.languageTier }
             .thenBy { it.subsTier }
             .thenBy { it.startTier }

@@ -50,10 +50,61 @@ private fun soccerSections(list: List<SportsGame>, followed: Set<String>): List<
     )
 }
 
+/** "tomorrow" or "Tue Dec 29" for a game on another day; null for today's. */
+internal fun otherDay(ms: Long, now: Long = IguaniTime.now()): String? {
+    val day = IguaniTime.epochDay(ms)
+    return when (day - IguaniTime.epochDay(now)) {
+        0L -> null
+        1L -> "tomorrow"
+        else -> "${IguaniTime.weekdayShort(day)} ${IguaniTime.shortDate(day)}"
+    }
+}
+
+/** "at 2:30 PM", "tomorrow at 1:00 PM" or "Tue Dec 29 at 2:30 PM". */
+internal fun startsWhen(ms: Long, now: Long = IguaniTime.now()): String =
+    listOfNotNull(otherDay(ms, now), "at ${IguaniTime.time(ms)}").joinToString(" ")
+
+private const val NEXT_GAMES = "Coming up"
+
+/** Pills that are not of one sport. */
+private val MIXED = setOf("live", "all", "later")
+
+/** A page with nothing on or coming shows the next games instead of an empty screen. */
+internal fun wantsNextGames(pill: String, sections: List<SportsSection>): Boolean =
+    pill != "my" && sections.none { s -> s.games.any { it.isLive || it.isUpcoming } }
+
+/** The sports to read ahead for a pill; every sport together only when the board has nothing left at all. */
+internal fun nextGamesPills(pill: String, board: List<SportsGame>): List<String> = when {
+    pill !in MIXED -> listOf(pill)
+    board.any { it.isUpcoming } -> emptyList()
+    else -> listOf("nba", "nfl")
+}
+
+/** [sections] with the next games: the board's own first (they know their links), then the [fetched] ones. */
+internal fun withNextGames(
+    pill: String, sections: List<SportsSection>, board: List<SportsGame>, fetched: List<SportsGame>, now: Long,
+): List<SportsSection> {
+    val ours = board.filter { it.isUpcoming && (pill in MIXED || it.cat == pill) }
+    val known = board.map { it.id }.toSet()
+    val next = (ours + fetched.filter { it.id !in known }).distinctBy { it.id }
+        .filter { (it.startMs ?: 0L) > now }.sortedBy { it.startMs }.take(UpcomingGames.MAX_GAMES)
+    return if (next.isEmpty()) sections else listOf(SportsSection(NEXT_GAMES, next)) + sections
+}
+
+/** "Liga Nacional de Básquet": the server's guess from "Liga" is soccer, the league's own name says otherwise. */
+private fun isOtherBallGame(g: SportsGame): Boolean =
+    g.kind == "extra" && OTHER_BALL.containsMatchIn("${g.leagueName} ${g.league}")
+
+private val OTHER_BALL = Regex("b[aá]squet|basket|baloncesto|v[oó]l[ei]|volley|handball|balonmano", RegexOption.IGNORE_CASE)
+
 internal fun sportsSectionsFor(pill: String, all: List<SportsGame>, followed: Set<String>, now: Long): List<SportsSection> {
+    // the board reaches into tomorrow: those are not "later today"
+    fun later(list: List<SportsGame>): List<SportsSection> = list.filter { it.isUpcoming }.orderedFor(followed)
+        .partition { g -> g.startMs?.let { otherDay(it, now) } == null }
+        .let { (today, after) -> listOf(SportsSection("Later today", today), SportsSection(NEXT_GAMES, after)) }
     fun byState(list: List<SportsGame>) = listOf(
         SportsSection("Live now", list.filter { it.isLive }.orderedFor(followed)),
-        SportsSection("Later today", list.filter { it.isUpcoming }.orderedFor(followed)),
+    ) + later(list) + listOf(
         SportsSection("Final", list.filter { it.isFinal }.orderedFor(followed)),
     )
     return when (pill) {
@@ -66,8 +117,8 @@ internal fun sportsSectionsFor(pill: String, all: List<SportsGame>, followed: Se
         )
         "my" -> byState(all.filter { SportsStore.isMyGame(it, followed) })
         "all" -> byState(all)
-        "later" -> listOf(SportsSection("Later today", all.filter { it.isUpcoming }.orderedFor(followed)))
-        "soccer" -> soccerSections(all.filter { it.cat == "soccer" }, followed)
+        "later" -> later(all)
+        "soccer" -> soccerSections(all.filter { it.cat == "soccer" && !isOtherBallGame(it) }, followed)
         else -> byState(all.filter { it.cat == pill })
     }.filter { it.games.isNotEmpty() }
 }
@@ -103,7 +154,10 @@ internal fun sportsEmptyMessage(pill: String): String = when (pill) {
 internal fun sportsWatchLabel(game: SportsGame): String = when {
     game.playable && game.isPregame -> "▶  Watch pre-game"
     game.playable -> "▶  Watch live"
-    game.isUpcoming -> game.startMs?.let { "Starts ${IguaniTime.time(it)}" } ?: "Not started"
+    // a team game's time stands between the two teams already
+    game.isUpcoming -> game.startMs?.let { ms ->
+        otherDay(ms)?.takeIf { game.kind == "team" }?.let { "Starts $it" } ?: "Starts ${startsWhen(ms).removePrefix("at ")}"
+    } ?: "Not started"
     game.isFinal -> "Final"
     else -> "No link yet"
 }
@@ -112,7 +166,7 @@ internal fun sportsWatchLabel(game: SportsGame): String = when {
 internal fun sportsCannotOpenReason(g: SportsGame): String? = when {
     g.streamId != null -> null
     g.isUpcoming -> g.startMs?.let {
-        "Starts at ${IguaniTime.time(it)} · you can tune in from ${IguaniTime.time(it - PREGAME_MS)}"
+        "Starts ${startsWhen(it)} · you can tune in from ${IguaniTime.time(it - PREGAME_MS)}"
     } ?: "Not started yet"
     g.isFinal -> "This game has finished"
     else -> "No link yet for this game · scores only"

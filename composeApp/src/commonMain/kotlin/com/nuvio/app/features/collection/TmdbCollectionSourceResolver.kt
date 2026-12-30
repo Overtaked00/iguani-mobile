@@ -303,6 +303,25 @@ object TmdbCollectionSourceResolver {
         )
     }
 
+    /** iGuani: a TMDB discover page by a ready-made [query]; nextSkip is the next page's number. */
+    internal suspend fun discover(mediaType: TmdbCollectionMediaType, page: Int, query: Map<String, String>): CatalogPage =
+        withContext(Dispatchers.Default) {
+            val language = normalizeTmdbLanguage(TmdbSettingsRepository.snapshot().language)
+            val body = fetch<TmdbDiscoverResponse>(
+                endpoint = if (mediaType == TmdbCollectionMediaType.MOVIE) "discover/movie" else "discover/tv",
+                apiKey = TmdbSettingsRepository.effectiveApiKey(),
+                query = query + mapOf("language" to language, "page" to page.toString()),
+            ) ?: error(getString(Res.string.collections_tmdb_discover_no_data))
+            val items = body.results.orEmpty().mapNotNull { it.toPreview(mediaType) }
+                .filterNot { it.poster.isNullOrBlank() }.distinctBy { it.id }
+            CatalogPage(
+                items = items,
+                rawItemCount = items.size,
+                // TMDB answers no further than page 500
+                nextSkip = if (page < (body.totalPages ?: page).coerceAtMost(500) && items.isNotEmpty()) page + 1 else null,
+            )
+        }
+
     internal fun buildDiscoverQuery(
         source: CollectionSource,
         sourceType: TmdbCollectionSourceType,

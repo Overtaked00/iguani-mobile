@@ -15,6 +15,7 @@ import com.nuvio.app.features.plugins.pluginTypeFor
 import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.InstalledStreamAddonTarget
+import com.nuvio.app.features.streams.SameNameTitles
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.features.streams.StreamBadgePresentation
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
@@ -36,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -122,6 +124,31 @@ object PlayerStreamsRepository {
             jobHolder = { episodeStreamsJob },
             setJob = { episodeStreamsJob = it },
         )
+    }
+
+    private fun streamsRequestKey(type: String, videoId: String, season: Int?, episode: Int?, plugins: PluginsUiState) =
+        "$type::$videoId::$season::$episode::pluginsGrouped=${plugins.groupStreamsByRepository}"
+
+    /**
+     * iGuani: puts back the links found [before] when a fresh search was refused ("Rate Limit Exceeded" comes back as one
+     * entry with a web page), so the next best one can play. False when the fresh search did find something to play.
+     */
+    fun keepSourcesAfterRefusal(
+        before: List<AddonStreamGroup>,
+        type: String,
+        videoId: String,
+        season: Int?,
+        episode: Int?,
+    ): Boolean {
+        if (!refusedAfterFinding(before, _sourceState.value.groups)) return false
+        stopSourcesLoading()
+        val plugins = if (AppFeaturePolicy.pluginsEnabled) PluginRepository.uiState.value else PluginsUiState(pluginsEnabled = false)
+        sourceRequestKey = streamsRequestKey(type, videoId, season, episode, plugins)
+        _sourceState.value = StreamsUiState(
+            groups = before.map { it.copy(isLoading = false) },
+            activeAddonIds = before.map { it.addonId }.toSet(),
+        )
+        return true
     }
 
     fun stopSourcesLoading() {
@@ -213,7 +240,7 @@ object PlayerStreamsRepository {
         } else {
             PluginsUiState(pluginsEnabled = false)
         }
-        val requestKey = "$type::$videoId::$season::$episode::pluginsGrouped=${pluginUiState.groupStreamsByRepository}"
+        val requestKey = streamsRequestKey(type, videoId, season, episode, pluginUiState)
         PluginRepository.setLocalPluginSearchPaused(false)
         val current = stateFlow.value
         val cachedKey = requestKeyHolder()
@@ -345,6 +372,8 @@ object PlayerStreamsRepository {
                 .associate { it.addonId to it.scrapers.size }
                 .toMutableMap()
             val pluginFirstErrorByAddonId = mutableMapOf<String, String>()
+            val searchedTitle = async { SameNameTitles.titleFor(type, parentMetaId, videoId, season, episode) }
+            var title: SameNameTitles.Title? = null
 
             fun presentStreamGroup(group: AddonStreamGroup): AddonStreamGroup {
                 val arrangedGroup = UsenetPlayback.arrangeOutcomes(group)
@@ -366,7 +395,7 @@ object PlayerStreamsRepository {
                         },
                         installedOrder = installedAddonOrder,
                         preferredGroupIds = preferredGroupIds,
-                    )
+                    ).let { SameNameTitles.markAll(it, title) }
                     val anyLoading = updated.any { it.isLoading }
                     current.copy(
                         groups = updated,
@@ -381,6 +410,7 @@ object PlayerStreamsRepository {
                 targets = searchTargets,
                 forceRefresh = forceRefresh,
             ).collect { completion ->
+                title = searchedTitle.await()
                 when (completion) {
                     is StreamLoadCompletion.Addon -> {
                         publishStreamGroup(presentStreamGroup(completion.group))
@@ -419,7 +449,7 @@ object PlayerStreamsRepository {
                                 },
                                 installedOrder = installedAddonOrder,
                                 preferredGroupIds = preferredGroupIds,
-                            )
+                            ).let { SameNameTitles.markAll(it, title) }
                             val anyLoading = updated.any { it.isLoading }
                             current.copy(
                                 groups = updated,
@@ -460,6 +490,14 @@ object PlayerStreamsRepository {
         setJob(job)
     }
 }
+/** Links to play were known, and the fresh answer has none: only error entries, web pages or nothing. */
+internal fun refusedAfterFinding(before: List<AddonStreamGroup>, fresh: List<AddonStreamGroup>): Boolean {
+    fun hasLinks(groups: List<AddonStreamGroup>) = groups.any { group ->
+        group.streams.any { it.playableDirectUrl != null || it.isAddonDebridCandidate || it.serverTarget != null || it.isUsenet }
+    }
+    return hasLinks(before) && !hasLinks(fresh)
+}
+
 private data class PlayerInstalledStreamAddonTarget(
     val addonName: String,
     val addonId: String,

@@ -50,6 +50,8 @@ data class StreamItem(
      */
     val usenetSeason: Int? = null,
     val usenetEpisode: Int? = null,
+    /** iGuani: 0 = this title, 1 = can't be told, 2 = another film or show of the same name ([SameNameTitles]). */
+    val titleDoubt: Int = 0,
 ) {
     val streamLabel: String
         get() = name?.takeIf { it.isNotBlank() } ?: "Stream"

@@ -6,7 +6,10 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
+import com.nuvio.app.features.streams.SameNameTitles
+import com.nuvio.app.features.streams.SmartBestRank
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
+import com.nuvio.app.features.streams.smartBestTarget
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.usenet.UsenetPlayback
@@ -151,6 +154,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                     triedKeys = sourceFallbackTriedKeys,
                     failedAddonId = failedAddonId,
                     failedInfoHash = failedInfoHash,
+                    smartTarget = smartBestTarget(contentType ?: parentMetaType, parentMetaId, season, episode),
                 )
                 if (next == null) {
                     val searchDone = state.emptyStateReason != null || (!state.isAnyLoading && state.groups.isNotEmpty())
@@ -198,6 +202,66 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
 }
 
 /**
+ * iGuani, as on the TV: a file the app picked that runs over twice the episode's length is another show with the same name
+ * (Netflix's hour-long One Piece for the 24-minute anime). It moves to a source that states the right length. Without one
+ * it stays: a long special with a wrong running time in its page must still play.
+ */
+internal fun PlayerScreenRuntime.leaveOtherTitleByLength(durationMs: Long) {
+    val url = activeSourceUrl
+    if (durationMs <= 0L || lengthCheckedSourceUrl == url) return
+    lengthCheckedSourceUrl = url
+    if (url.isBlank() || url != autoSelectedSourceUrl) return // the viewer's own pick
+    val season = activeSeasonNumber ?: return
+    val episode = activeEpisodeNumber ?: return
+    val videoId = activeVideoId ?: return
+    val type = contentType ?: parentMetaType
+    scope.launch {
+        val minutes = SameNameTitles.titleFor(type, parentMetaId, videoId, season, episode)?.episodeMinutes
+        if (!SameNameTitles.isTooLong((durationMs / 60_000L).toInt(), minutes) || activeSourceUrl != url) return@launch
+        log.w { "Other title by length: ${durationMs / 60_000L} min for a $minutes min episode" }
+        try {
+            PlayerStreamsRepository.loadSources(
+                type = type, parentMetaId = parentMetaId, videoId = videoId, season = season, episode = episode,
+            )
+            val tried = mutableSetOf<String>()
+            activeStream?.playerSourceIdentityKey()?.let(tried::add)
+            for (poll in 0 until SOURCE_FALLBACK_POLL_COUNT) {
+                if (activeSourceUrl != url) return@launch
+                val state = PlayerStreamsRepository.sourceState.value
+                val next = nextSourceFallbackCandidate(
+                    streams = state.groups.flatMap { it.streams }.filter {
+                        it.titleDoubt == SameNameTitles.FITS && SameNameTitles.lengthFits(it, minutes)
+                    },
+                    settings = playerSettingsUiState,
+                    triedKeys = tried,
+                    failedAddonId = null,
+                    failedInfoHash = null,
+                    smartTarget = smartBestTarget(type, parentMetaId, season, episode),
+                )
+                if (next == null) {
+                    if (!state.isAnyLoading && state.groups.isNotEmpty()) return@launch
+                    delay(SOURCE_FALLBACK_POLL_INTERVAL_MS)
+                    continue
+                }
+                next.playerSourceIdentityKey()?.let(tried::add)
+                val playable = (DirectDebridPlaybackResolver.resolveToPlayableStream(next, season, episode)
+                    as? DirectDebridPlayableResult.Success)?.stream
+                val nextUrl = playable?.playableDirectUrl
+                if (playable == null || nextUrl.isNullOrBlank() || nextUrl == url) continue
+                if (activeSourceUrl != url) return@launch
+                NuvioToastController.show("That link was another show. Switching…")
+                // From where this episode was to start, not from the seconds seen of the other show.
+                initialLoadCompleted = false
+                playReplacementSource(playable, nextUrl, videoId)
+                return@launch
+            }
+        } finally {
+            PlayerStreamsRepository.stopSourcesLoading()
+        }
+    }
+}
+
+/**
  * The best stream auto source selection would pick from [streams], leaving out the sources
  * already tried and other copies of the torrent that failed.
  */
@@ -211,6 +275,7 @@ internal fun nextSourceFallbackCandidate(
         UsenetPlayback.autoPlayAddonNames(),
     debridEnabled: Boolean = DebridSettingsRepository.snapshot().canResolvePlayableLinks,
     activeResolverProviderId: String? = DebridSettingsRepository.snapshot().activeResolverProviderId,
+    smartTarget: SmartBestRank.Target? = null,
 ): StreamItem? {
     val untried = streams.filterNot { stream ->
         val key = stream.playerSourceIdentityKey()
@@ -228,5 +293,6 @@ internal fun nextSourceFallbackCandidate(
         selectedPlugins = settings.streamAutoPlaySelectedPlugins,
         debridEnabled = debridEnabled,
         activeResolverProviderId = activeResolverProviderId,
+        smartTarget = smartTarget,
     ).readyStreams.firstOrNull()
 }

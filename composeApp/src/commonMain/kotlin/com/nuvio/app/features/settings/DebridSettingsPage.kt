@@ -331,7 +331,7 @@ internal fun LazyListScope.debridSettingsContent(
                 DebridDeviceAuthDialog(
                     provider = provider,
                     currentValue = settings.apiKeyFor(provider.id),
-                    onConnected = { token -> DebridSettingsRepository.setProviderApiKey(provider.id, token) },
+                    onConnected = { token -> DebridSettingsRepository.connect(provider.id, token) },
                     onDisconnect = { DebridSettingsRepository.setProviderApiKey(provider.id, "") },
                     onDismiss = { activeDeviceAuthProviderId = null },
                 )
@@ -346,7 +346,7 @@ internal fun LazyListScope.debridSettingsContent(
                     subtitle = stringResource(Res.string.settings_debrid_dialog_subtitle, provider.displayName),
                     placeholder = stringResource(Res.string.settings_debrid_dialog_placeholder, provider.displayName),
                     currentValue = settings.apiKeyFor(provider.id),
-                    onSave = { apiKey -> DebridSettingsRepository.setProviderApiKey(provider.id, apiKey) },
+                    onSave = { apiKey -> DebridSettingsRepository.connect(provider.id, apiKey) },
                     onDismiss = { activeApiKeyProviderId = null },
                 )
             }

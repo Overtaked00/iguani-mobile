@@ -12,10 +12,12 @@ import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
+import com.nuvio.app.features.streams.SameNameTitles
 import com.nuvio.app.features.streams.StreamAutoPlayMode
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.features.streams.StreamAutoPlaySource
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.smartBestTarget
 import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 import kotlinx.coroutines.CompletableDeferred
@@ -182,11 +184,17 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
             .toSet() + UsenetPlayback.autoPlayAddonNames()
         val debridSettings = DebridSettingsRepository.snapshot()
 
+        val smartTarget = smartBestTarget(type, parentMetaId, nextVideo.season, nextVideo.episode)
         val timeoutSeconds = settings.streamAutoPlayTimeoutSeconds
         var autoSelectTriggered = false
         var timeoutElapsed = false
         var selectedStream: StreamItem? = null
         val autoSelectSettled = CompletableDeferred<Unit>()
+        var sameNameWaitOver = false
+
+        // iGuani: only another title's files so far, and sources still searching.
+        fun waitsForThisTitle(): Boolean = !sameNameWaitOver &&
+            PlayerStreamsRepository.episodeStreamsState.value.let { it.isAnyLoading && SameNameTitles.onlyDoubtful(it.groups) }
 
         fun settleAutoSelect() {
             if (!autoSelectSettled.isCompleted) {
@@ -219,6 +227,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 bingeGroupOnly = bingeGroupOnlyManualMode,
                 debridEnabled = debridSettings.canResolvePlayableLinks,
                 activeResolverProviderId = debridSettings.activeResolverProviderId,
+                smartTarget = smartTarget,
             )
 
         fun tryBingeGroupOnly(streams: List<StreamItem>): StreamItem? {
@@ -248,7 +257,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 if (autoSelectTriggered) {
                     // Already resolved.
                 } else if (timeoutElapsed) {
-                    if (allStreams.isNotEmpty()) {
+                    if (allStreams.isNotEmpty() && !waitsForThisTitle()) {
                         val candidate = trySelectStream(allStreams)
                         if (candidate != null) {
                             selectStream(candidate)
@@ -284,7 +293,11 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
         if (isBoundedTimeout) {
             // If streams are already cached (preload), autoSelectSettled
             // completes immediately. Don't wait the full timeout in that case.
-            val settled = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { autoSelectSettled.await() }
+            var settled = withTimeoutOrNull(timeoutMs) { autoSelectSettled.await() }
+            if (settled == null && waitsForThisTitle()) {
+                timeoutElapsed = true
+                settled = withTimeoutOrNull(SameNameTitles.WAIT_MS) { autoSelectSettled.await() }
+            }
             if (settled == null) {
                 timeoutElapsed = true
                 if (!autoSelectTriggered) {
@@ -303,11 +316,16 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
             }
         } else {
             timeoutElapsed = true
-            if (!autoSelectTriggered) {
+            if (!autoSelectTriggered && !waitsForThisTitle()) {
                 val allStreams = PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams }
                 if (allStreams.isNotEmpty()) {
                     trySelectStream(allStreams)?.let(::selectStream)
                 }
+            }
+            if (withTimeoutOrNull(SameNameTitles.WAIT_MS) { autoSelectSettled.await() } == null) {
+                sameNameWaitOver = true
+                PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams }
+                    .takeIf { it.isNotEmpty() }?.let(::trySelectStream)?.let(::selectStream)
             }
             val completed = withTimeoutOrNull(NEXT_EPISODE_HARD_TIMEOUT_MS) { autoSelectSettled.await() }
             innerJob.cancel()
@@ -346,6 +364,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                         triedKeys = triedKeys,
                         failedAddonId = failed.addonId,
                         failedInfoHash = failed.p2pInfoHash,
+                        smartTarget = smartTarget,
                     )
                 },
             )

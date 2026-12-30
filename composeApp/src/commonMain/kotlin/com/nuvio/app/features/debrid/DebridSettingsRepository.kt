@@ -87,6 +87,12 @@ object DebridSettingsRepository {
         DebridSettingsStorage.saveProviderApiKey(provider.id, normalized)
     }
 
+    /** iGuani: connecting a service in Settings also switches it on; connected but off looks like it is broken. */
+    fun connect(providerId: String, key: String) {
+        setProviderApiKey(providerId, key)
+        if (key.isNotBlank()) setEnabled(true)
+    }
+
     fun setTorboxApiKey(value: String) {
         setProviderApiKey(DebridProviders.TORBOX_ID, value)
     }

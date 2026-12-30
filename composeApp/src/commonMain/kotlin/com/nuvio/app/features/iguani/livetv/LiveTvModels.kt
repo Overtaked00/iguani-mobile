@@ -24,6 +24,10 @@ internal data class LiveProgram(
     val newKnown: Boolean = true,
 )
 
+/** A channel with no schedule gets one 12-hour entry with its own name, whose times mean nothing. */
+internal fun LiveProgram.hasNoTimes(channel: LiveChannel): Boolean =
+    title == channel.name && endMs - startMs >= 11 * 3_600_000L
+
 internal data class LiveChannel(
     val id: String,
     val num: Int,
@@ -38,7 +42,7 @@ internal data class LiveChannel(
         programs.firstOrNull { it.startMs <= now && now < it.endMs } ?: programs.firstOrNull { it.startMs > now }
 
     fun upNext(now: Long, count: Int = 3): List<LiveProgram> {
-        val cur = nowProgram(now) ?: return emptyList()
+        val cur = nowProgram(now)?.takeUnless { it.hasNoTimes(this) } ?: return emptyList()
         return programs.filter { it.startMs >= cur.endMs }.take(count)
     }
 }

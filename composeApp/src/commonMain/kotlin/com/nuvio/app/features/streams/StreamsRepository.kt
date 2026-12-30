@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -290,11 +291,14 @@ object StreamsRepository {
             var autoSelectTriggered = false
             var timeoutElapsed = false
             // iGuani SMART_BEST: what Play was pressed on (episode + the title's original language).
-            val smartTarget = SmartBestRank.Target(
-                season = season,
-                episode = episode,
-                originalLanguage = smartBestOriginalLanguage(type = type, metaId = parentMetaId ?: videoId),
-            )
+            val smartTarget = smartBestTarget(type, parentMetaId ?: videoId, season, episode)
+            // iGuani: files of another film or show with the same name play last, whatever the auto-play mode.
+            val searchedTitle = async { SameNameTitles.titleFor(type, parentMetaId, videoId, season, episode) }
+            var title: SameNameTitles.Title? = null
+            var sameNameWaitOver = false
+            fun waitsForThisTitle(): Boolean = !sameNameWaitOver &&
+                _uiState.value.let { it.isAnyLoading && SameNameTitles.onlyDoubtful(it.groups) }
+
             fun evaluateAutoPlay(bingeGroupOnly: Boolean = false): StreamAutoPlayEvaluation =
                 StreamAutoPlaySelector.evaluateAutoPlayStream(
                     streams = _uiState.value.groups.flatMap { it.streams },
@@ -338,6 +342,7 @@ object StreamsRepository {
                 // Try binge group + filename first (most precise), then infoHash
                 if (persistedBingeGroup != null && !timeoutElapsed) {
                     val allStreams = _uiState.value.groups.flatMap { it.streams }
+                        .filter { it.titleDoubt != SameNameTitles.OTHER_TITLE && !it.shouldOpenExternally }
                     // Filename match
                     if (persistedFilename != null) {
                         val nextFilename = run {
@@ -371,7 +376,7 @@ object StreamsRepository {
                 }
 
                 val earlyEvaluation = when {
-                    timeoutElapsed -> evaluateAutoPlay()
+                    timeoutElapsed -> if (waitsForThisTitle()) null else evaluateAutoPlay()
                     persistedBingeGroup != null -> evaluateAutoPlay(bingeGroupOnly = true)
                     else -> null
                 }
@@ -411,7 +416,7 @@ object StreamsRepository {
                         },
                         installedOrder = installedAddonOrder,
                         preferredGroupIds = preferredGroupIds,
-                    )
+                    ).let { SameNameTitles.markAll(it, title) }
                     val anyLoading = updated.any { it.isLoading }
                     current.copy(
                         groups = updated,
@@ -450,7 +455,7 @@ object StreamsRepository {
                     launch {
                         delay(timeoutSeconds * 1_000L)
                         timeoutElapsed = true
-                        if (!autoSelectTriggered) {
+                        if (!autoSelectTriggered && !waitsForThisTitle()) {
                             val allStreams = _uiState.value.groups.flatMap { it.streams }
                             if (allStreams.isNotEmpty()) {
                                 val evaluation = evaluateAutoPlay()
@@ -465,11 +470,23 @@ object StreamsRepository {
                 null
             }
 
+            val sameNameWaitJob = if (isDirectAutoPlayFlow) {
+                launch {
+                    val timeoutSeconds = playerSettings.streamAutoPlayTimeoutSeconds
+                    delay((if (timeoutSeconds in 1..30) timeoutSeconds * 1_000L else 0L) + SameNameTitles.WAIT_MS)
+                    sameNameWaitOver = true
+                    updateAutoPlayAfterStreamsChanged()
+                }
+            } else {
+                null
+            }
+
             StreamSearchSessions.search(
                 profileId = ProfileRepository.activeProfileId,
                 targets = searchTargets,
                 forceRefresh = forceRefresh,
             ).collect { completion ->
+                title = searchedTitle.await()
                 when (completion) {
                     is StreamLoadCompletion.Addon -> {
                         val result = completion.group
@@ -509,7 +526,7 @@ object StreamsRepository {
                                 },
                                 installedOrder = installedAddonOrder,
                                 preferredGroupIds = preferredGroupIds,
-                            )
+                            ).let { SameNameTitles.markAll(it, title) }
                             val anyLoading = updated.any { it.isLoading }
                             current.copy(
                                 groups = updated,
@@ -554,6 +571,7 @@ object StreamsRepository {
                 settleAutoPlay(evaluateAutoPlay())
             }
             timeoutJob?.cancel()
+            sameNameWaitJob?.cancel()
         }
     }
 
@@ -630,6 +648,13 @@ object StreamsRepository {
         _uiState.update { it.copy(showDirectAutoPlayOverlay = visible, overlayMessage = message) }
     }
 }
+
+/** What Play was pressed on, for SMART_BEST. */
+internal fun smartBestTarget(type: String, metaId: String, season: Int?, episode: Int?) = SmartBestRank.Target(
+    season = season,
+    episode = episode,
+    originalLanguage = smartBestOriginalLanguage(type = type, metaId = metaId),
+)
 
 /** The title's original language for SMART_BEST, from the meta already loaded for the details page. */
 private fun smartBestOriginalLanguage(type: String, metaId: String): String? {
