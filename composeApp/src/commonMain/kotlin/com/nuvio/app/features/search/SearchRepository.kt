@@ -302,16 +302,6 @@ object SearchRepository {
 
         discoverSources = sources
         lastDiscoverRequestKey = requestKey
-        if (sources.isEmpty()) {
-            activeDiscoverJob?.cancel()
-            log.d { "Discover refresh found no compatible discover catalogs" }
-            _discoverUiState.value = DiscoverUiState(
-                isLoading = hasPendingAddonManifests,
-                emptyStateReason = if (hasPendingAddonManifests) null else DiscoverEmptyStateReason.NoDiscoverCatalogs,
-            )
-            return
-        }
-
         val preferredCatalogKey = DiscoverSelectionStorage.loadCatalogKey()
             ?.trim()
             ?.takeIf { it.isNotEmpty() }

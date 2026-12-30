@@ -140,10 +140,10 @@ class SearchRequestStateTest {
 
             assertFalse(SearchRepository.uiState.value.isLoading)
             assertEquals(SearchEmptyStateReason.NoSearchCatalogs, SearchRepository.uiState.value.emptyStateReason)
-            assertFalse(SearchRepository.discoverUiState.value.isLoading)
+            // iGuani: Discover has its own source, whatever the add-ons offer
             assertEquals(
-                DiscoverEmptyStateReason.NoDiscoverCatalogs,
-                SearchRepository.discoverUiState.value.emptyStateReason,
+                listOf("Popular", "New", "Top rated"),
+                SearchRepository.discoverUiState.value.catalogOptions.map { it.catalogName },
             )
         } finally {
             SearchRepository.reset()
