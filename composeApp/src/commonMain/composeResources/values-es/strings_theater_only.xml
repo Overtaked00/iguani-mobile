@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="in_theaters">En cines</string>
+    <string name="theater_only_title">Por ahora, solo en cines</string>
+    <string name="theater_only_message">%1$s todavía no ha salido en digital. Lo que hay ahora en internet suele estar grabado en un cine o ser falso.</string>
+    <string name="theater_only_ok">Entendido</string>
+    <string name="theater_only_sources">Ver las fuentes de todos modos</string>
+</resources>

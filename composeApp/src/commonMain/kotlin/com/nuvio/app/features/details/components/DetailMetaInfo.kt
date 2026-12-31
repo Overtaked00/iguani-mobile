@@ -55,6 +55,7 @@ import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_TOMATOES
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_TRAKT
 import com.nuvio.app.features.mdblist.RottenTomatoesStatus
 import com.nuvio.app.features.mdblist.rottenTomatoesStatus
+import com.nuvio.app.features.tmdb.rememberTheaterOnly
 import nuvio.composeapp.generated.resources.*
 import nuvio.composeapp.generated.resources.rating_audience_score
 import nuvio.composeapp.generated.resources.rating_imdb
@@ -88,6 +89,7 @@ fun DetailMetaInfo(
         val releaseLine = formatMetaReleaseLineForDetails(meta)
         val runtimeText = formatRuntimeForDisplay(meta.runtime)
         val ageBadge = meta.ageRating?.trim()?.takeIf { it.isNotBlank() }
+        val theaterBadge = stringResource(Res.string.in_theaters).takeIf { rememberTheaterOnly(meta) == true }
         val validImdbRating = meta.imdbRating
             ?.takeIf { showOverallRatings && !isMdbListActive }
             ?.toDoubleOrNull()
@@ -98,6 +100,7 @@ fun DetailMetaInfo(
         val hasMetaRow = releaseLine != null ||
             runtimeText != null ||
             ageBadge != null ||
+            theaterBadge != null ||
             validImdbRating != null ||
             ratingState.isAvailable
         if (hasMetaRow) {
@@ -123,6 +126,9 @@ fun DetailMetaInfo(
                     )
                 }
                 ageBadge?.let { badge ->
+                    DetailHeroMetaBadge(text = badge)
+                }
+                theaterBadge?.let { badge ->
                     DetailHeroMetaBadge(text = badge)
                 }
                 if (validImdbRating != null) {

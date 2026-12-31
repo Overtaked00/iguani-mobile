@@ -72,12 +72,14 @@ import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.ui.TvLook
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.formatRuntimeForDisplay
+import com.nuvio.app.features.tmdb.rememberTheaterOnly
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.detail_logo_content_description
 import nuvio.composeapp.generated.resources.details_director
 import nuvio.composeapp.generated.resources.details_writer
 import nuvio.composeapp.generated.resources.hero_mark_unwatched
 import nuvio.composeapp.generated.resources.hero_mark_watched
+import nuvio.composeapp.generated.resources.in_theaters
 import nuvio.composeapp.generated.resources.playback_unavailable
 import org.jetbrains.compose.resources.stringResource
 
@@ -367,7 +369,8 @@ private fun TvDetailMetaInfo(meta: MetaDetails, showImdbRating: Boolean) {
         meta.language?.trim()?.takeIf { it.isNotBlank() }?.uppercase(),
     )
     val ageRating = meta.ageRating?.trim()?.takeIf { it.isNotBlank() }
-    val status = meta.status?.trim()?.takeIf { it.isNotBlank() }?.uppercase()
+    val inTheaters = stringResource(Res.string.in_theaters).takeIf { rememberTheaterOnly(meta) == true }
+    val status = (inTheaters ?: meta.status?.trim()?.takeIf { it.isNotBlank() })?.uppercase()
 
     Column(verticalArrangement = Arrangement.spacedBy(TvLook.dp(8f))) {
         if (primary.isNotEmpty() || imdb != null) {

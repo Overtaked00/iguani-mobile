@@ -86,6 +86,10 @@ import com.nuvio.app.core.i18n.localizedEpisodeTitle
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.core.ui.ArtworkBackdrop
 import com.nuvio.app.core.ui.LocalOnBackdrop
+import com.nuvio.app.core.ui.DialogButton
+import com.nuvio.app.core.ui.DialogButtonStyle
+import com.nuvio.app.core.ui.DialogButtons
+import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioBackButton
 import com.nuvio.app.core.ui.LocalVerticalBarPadding
 import com.nuvio.app.core.ui.verticalBarWidth
@@ -139,6 +143,8 @@ import com.nuvio.app.features.library.executeTrackingMembershipOperation
 import com.nuvio.app.features.library.showTrackingMembershipRewriteFeedback
 import com.nuvio.app.features.library.toLibraryItem
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.tmdb.TheaterFilms
+import com.nuvio.app.features.tmdb.rememberTheaterOnly
 import com.nuvio.app.features.shuffle.EpisodeShuffleRepository
 import com.nuvio.app.features.shuffle.EpisodeShuffleSheet
 import com.nuvio.app.features.shuffle.ShuffleSurface
@@ -183,6 +189,7 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
+private const val THEATER_CHECK_WAIT_MS = 2_000L
 private val watchedMarkerDiagnosticLog = Logger.withTag("WatchedMarkerDiag")
 
 @Composable
@@ -831,7 +838,7 @@ fun MetaDetailsScreen(
                         else -> playText
                     }
                 }
-                val onPrimaryPlayClick: () -> Unit = {
+                val playPrimary: () -> Unit = {
                     when {
                         shufflePoolEmpty -> showShuffle = true
                         (meta.type == "series" || hasEpisodes) && seriesAction != null -> {
@@ -920,6 +927,42 @@ fun MetaDetailsScreen(
                             }
                         }
                     }
+                // iGuani: only Play that picks by itself asks. One already being watched was chosen before.
+                val theaterOnly = rememberTheaterOnly(meta)
+                var theaterCheck by remember(meta.id) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+                var showTheaterOnly by remember(meta.id) { mutableStateOf(false) }
+                val onPrimaryPlayClick: () -> Unit = {
+                    if (theaterOnly == false || onPrimaryPlayLongClick == null || movieProgress != null) {
+                        playPrimary()
+                    } else if (theaterCheck?.isActive != true) {
+                        theaterCheck = detailsScope.launch {
+                            val only = kotlinx.coroutines.withTimeoutOrNull(THEATER_CHECK_WAIT_MS) { TheaterFilms.isTheaterOnly(meta) }
+                            if (only == true) showTheaterOnly = true else playPrimary()
+                        }
+                    }
+                }
+                if (showTheaterOnly) {
+                    DialogSurface(
+                        onDismissRequest = { showTheaterOnly = false },
+                        title = stringResource(Res.string.theater_only_title),
+                        message = stringResource(Res.string.theater_only_message, meta.name),
+                    ) {
+                        DialogButtons {
+                            DialogButton(
+                                text = stringResource(Res.string.theater_only_sources),
+                                onClick = {
+                                    showTheaterOnly = false
+                                    onPrimaryPlayLongClick?.invoke()
+                                },
+                            )
+                            DialogButton(
+                                text = stringResource(Res.string.theater_only_ok),
+                                onClick = { showTheaterOnly = false },
+                                style = DialogButtonStyle.Primary,
+                            )
+                        }
+                    }
+                }
                 val onEpisodePlayClick: (MetaVideo) -> Unit = { video ->
                     val season = video.season
                     val episode = video.episode
