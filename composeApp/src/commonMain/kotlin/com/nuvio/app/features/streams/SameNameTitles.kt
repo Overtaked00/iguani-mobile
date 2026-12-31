@@ -45,6 +45,17 @@ internal object SameNameTitles {
         }
     }
 
+    /** How long the film runs, when its page is at hand. */
+    suspend fun filmMinutes(type: String, metaId: String?, videoId: String): Int? = try {
+        val meta = known(type, metaId ?: videoId) ?: known(type, videoId)
+            ?: withTimeoutOrNull(META_WAIT_MS) { MetaDetailsRepository.fetch(type, videoId) }
+        minutesOf(meta?.runtime)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     private fun known(type: String, id: String): MetaDetails? = MetaDetailsRepository.peek(type, id)
 
     /** Null when the year is not known well enough to judge by. */
@@ -155,6 +166,11 @@ internal object SameNameTitles {
     fun isTooLong(minutes: Int?, episodeMinutes: Int?): Boolean =
         minutes != null && episodeMinutes != null && episodeMinutes >= 10 &&
             minutes * 10 > episodeMinutes * 22 && minutes - episodeMinutes >= 20
+
+    /** Under ten minutes and a twentieth of a running time of an hour or more: a fake (3:51 for a two-hour film still in cinemas). */
+    fun isFakeLength(durationMs: Long, expectedMinutes: Int?): Boolean =
+        expectedMinutes != null && expectedMinutes >= 60 && durationMs in 1 until 10 * 60_000L &&
+            durationMs * 20 < expectedMinutes * 60_000L
 
     /** Something arrived, but nothing that is surely this title: worth waiting for the sources still searching. */
     fun onlyDoubtful(groups: List<AddonStreamGroup>): Boolean {

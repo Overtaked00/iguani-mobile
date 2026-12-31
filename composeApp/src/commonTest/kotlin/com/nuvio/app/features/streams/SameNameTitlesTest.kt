@@ -47,6 +47,17 @@ class SameNameTitlesTest {
     }
 
     @Test
+    fun aFilmStillInCinemasDoesNotStartAFake() {
+        val fake = file("Werwulf.2026.1080p.WEB.h264-SYNCOPY readme/readme.mkv", 1.86)
+        val cam = file("Werwulf 2026 1080p CAMRip H264-CinemaCity.mkv", 4.59)
+        assertEquals(0, SmartBestRank.rank(listOf(fake, cam)).size)
+        assertEquals(1, SmartBestRank.rank(listOf(fake, file("Read.Me.2022.1080p.WEB-DL.H264.mkv", 3.0))).size)
+        assertTrue(SameNameTitles.isFakeLength(231_000, 121))
+        assertFalse(SameNameTitles.isFakeLength(231_000, 45))
+        assertFalse(SameNameTitles.isFakeLength(231_000, null))
+    }
+
+    @Test
     fun aRecutThatNumbersItsPartsFromOneIsNotTheShowsFirstEpisode() {
         val list = listOf(
             file("[A&C] One Piece - 0001 [DVDrip] [Multi-Audio-Subs] [v2] [AAD3EE84].mkv", 1.8, "Audio: English, Japanese, Spanish\nLength: 24m"),

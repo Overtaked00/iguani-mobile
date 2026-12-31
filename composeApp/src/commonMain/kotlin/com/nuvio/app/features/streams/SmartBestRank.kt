@@ -47,6 +47,8 @@ object SmartBestRank {
         "(?<![a-z0-9])(trailer|teaser|sample|featurette|extras|behind[ ._-]the[ ._-]scenes|deleted[ ._-]scenes)(?![a-z0-9])",
         RegexOption.IGNORE_CASE,
     )
+    // Fakes of films still in cinemas: "Film.2026.1080p.WEB" whose video is really "readme.mkv", a few minutes long.
+    private val FAKE_FILE = Regex("(?<![a-z0-9])read[ ._-]?me\\.(mkv|mp4|avi|m4v|ts)(?![a-z0-9])", RegexOption.IGNORE_CASE)
     private val EPISODE_TAG = Regex("(?<![a-z0-9])s(\\d{1,2})[ ._-]?e(\\d{1,3})(?:[ ._-]?-?e?(\\d{1,3}))?", RegexOption.IGNORE_CASE)
     private val DUBBED = Regex("(?<![a-z0-9])(dubbed|dub)(?![a-z0-9])", RegexOption.IGNORE_CASE)
     private val UNCACHED = Regex(
@@ -134,6 +136,7 @@ object SmartBestRank {
         val episodeSized = target?.isEpisode == true || (target?.season == null && episodeTags.isNotEmpty())
         val dropReason = when {
             facts.quality in BAD_QUALITIES || BAD_SOURCE.containsMatchIn(text) -> "cam/ts"
+            FAKE_FILE.containsMatchIn(text) -> "fake"
             NOT_THE_TITLE.containsMatchIn(text) -> "extra"
             target?.isEpisode == true && episodeTags.isNotEmpty() &&
                 episodeTags.none { matchesEpisode(it, target) } -> "other episode"

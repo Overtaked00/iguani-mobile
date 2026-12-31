@@ -205,20 +205,29 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
  * iGuani, as on the TV: a file the app picked that runs over twice the episode's length is another show with the same name
  * (Netflix's hour-long One Piece for the 24-minute anime). It moves to a source that states the right length. Without one
  * it stays: a long special with a wrong running time in its page must still play.
+ *
+ * A file of a few minutes is a fake, for films too ("Film.2026.1080p.WEB" while it is still in cinemas): any other source
+ * is better, and without one it says so.
  */
 internal fun PlayerScreenRuntime.leaveOtherTitleByLength(durationMs: Long) {
     val url = activeSourceUrl
     if (durationMs <= 0L || lengthCheckedSourceUrl == url) return
     lengthCheckedSourceUrl = url
     if (url.isBlank() || url != autoSelectedSourceUrl) return // the viewer's own pick
-    val season = activeSeasonNumber ?: return
-    val episode = activeEpisodeNumber ?: return
+    val season = activeSeasonNumber
+    val episode = activeEpisodeNumber
     val videoId = activeVideoId ?: return
     val type = contentType ?: parentMetaType
+    val isFilm = type.equals("movie", ignoreCase = true)
+    if (!isFilm && (season == null || episode == null)) return
     scope.launch {
-        val minutes = SameNameTitles.titleFor(type, parentMetaId, videoId, season, episode)?.episodeMinutes
-        if (!SameNameTitles.isTooLong((durationMs / 60_000L).toInt(), minutes) || activeSourceUrl != url) return@launch
-        log.w { "Other title by length: ${durationMs / 60_000L} min for a $minutes min episode" }
+        val minutes = if (isFilm) SameNameTitles.filmMinutes(type, parentMetaId, videoId)
+        else SameNameTitles.titleFor(type, parentMetaId, videoId, season, episode)?.episodeMinutes
+        val fake = SameNameTitles.isFakeLength(durationMs, minutes)
+        val otherShow = !isFilm && SameNameTitles.isTooLong((durationMs / 60_000L).toInt(), minutes)
+        if (!fake && !otherShow || activeSourceUrl != url) return@launch
+        log.w { "Not this title by length: ${durationMs / 1_000L} s for $minutes min" }
+        if (fake) removeFailedStreamFromCache()
         try {
             PlayerStreamsRepository.loadSources(
                 type = type, parentMetaId = parentMetaId, videoId = videoId, season = season, episode = episode,
@@ -230,7 +239,7 @@ internal fun PlayerScreenRuntime.leaveOtherTitleByLength(durationMs: Long) {
                 val state = PlayerStreamsRepository.sourceState.value
                 val next = nextSourceFallbackCandidate(
                     streams = state.groups.flatMap { it.streams }.filter {
-                        it.titleDoubt == SameNameTitles.FITS && SameNameTitles.lengthFits(it, minutes)
+                        it.titleDoubt == SameNameTitles.FITS && (fake || SameNameTitles.lengthFits(it, minutes))
                     },
                     settings = playerSettingsUiState,
                     triedKeys = tried,
@@ -239,7 +248,10 @@ internal fun PlayerScreenRuntime.leaveOtherTitleByLength(durationMs: Long) {
                     smartTarget = smartBestTarget(type, parentMetaId, season, episode),
                 )
                 if (next == null) {
-                    if (!state.isAnyLoading && state.groups.isNotEmpty()) return@launch
+                    if (!state.isAnyLoading && state.groups.isNotEmpty()) {
+                        if (fake) NuvioToastController.show("That link was a fake, and there is no other good one yet.")
+                        return@launch
+                    }
                     delay(SOURCE_FALLBACK_POLL_INTERVAL_MS)
                     continue
                 }
@@ -249,7 +261,9 @@ internal fun PlayerScreenRuntime.leaveOtherTitleByLength(durationMs: Long) {
                 val nextUrl = playable?.playableDirectUrl
                 if (playable == null || nextUrl.isNullOrBlank() || nextUrl == url) continue
                 if (activeSourceUrl != url) return@launch
-                NuvioToastController.show("That link was another show. Switching…")
+                NuvioToastController.show(
+                    if (fake) "That link was a fake. Switching…" else "That link was another show. Switching…",
+                )
                 // From where this episode was to start, not from the seconds seen of the other show.
                 initialLoadCompleted = false
                 playReplacementSource(playable, nextUrl, videoId)
